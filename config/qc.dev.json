@@ -1,5 +1,10 @@
-
 {
-  "gatewayBaseUrl": "",
-  "services": {}
+  "openApiPath": "/openapi/admin-v1.yaml",
+  "consoles": {
+    "platform": { "baseUrl": "https://admin-console.dev-innovitics.com" },
+    "tenants": [
+      { "slug": "tenant-a", "purpose": "primary", "baseUrl": "https://tenant-a-admin.dev-innovitics.com" },
+      { "slug": "tenant-b", "purpose": "isolationPartner", "baseUrl": "https://tenant-b-admin.dev-innovitics.com" }
+    ]
+  }
 }

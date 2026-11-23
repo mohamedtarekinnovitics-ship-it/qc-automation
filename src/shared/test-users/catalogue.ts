@@ -1,3 +1,44 @@
-// Placeholder pending te-st-32 (Test Accounts & Personas).
-// One entry per (QC tenant, role), provisioned by script — never created by hand.
-export const catalogue = {} as const;
+// te-st-32 (Test Accounts & Personas, proposed shape): one entry per (tenant, role) pair.
+// Task 3 adds accountFor, storageStatePath and Persona helpers on top of this list.
+// No passwords here, ever — only the name of the environment variable that holds one.
+export type TestAccountTenant = 'platform' | 'primary' | 'isolationPartner';
+
+export type TestAccount = {
+  tenant: TestAccountTenant;
+  role: 'admin';
+  purpose: 'primary';
+  email: string;
+  personaLine: string;
+  passwordEnv: string;
+  mfa: false;
+};
+
+export const catalogue: readonly TestAccount[] = [
+  {
+    tenant: 'platform',
+    role: 'admin',
+    purpose: 'primary',
+    email: 'admin@admin-console.dev-innovitics.com',
+    personaLine: 'Platform console admin',
+    passwordEnv: 'QC_PWD_PLATFORM_ADMIN',
+    mfa: false,
+  },
+  {
+    tenant: 'primary',
+    role: 'admin',
+    purpose: 'primary',
+    email: 'admin@tenant-a-admin.dev-innovitics.com',
+    personaLine: 'Tenant A (primary) console admin',
+    passwordEnv: 'QC_PWD_TENANT_A_ADMIN',
+    mfa: false,
+  },
+  {
+    tenant: 'isolationPartner',
+    role: 'admin',
+    purpose: 'primary',
+    email: 'admin@tenant-b-admin.dev-innovitics.com',
+    personaLine: 'Tenant B (isolation partner) console admin',
+    passwordEnv: 'QC_PWD_TENANT_B_ADMIN',
+    mfa: false,
+  },
+] as const;
