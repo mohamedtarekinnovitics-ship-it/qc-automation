@@ -1,0 +1,11 @@
+// src/platform-testing/error-catalogue.ts: te-st-04's Notification error codes, resolved to the
+// HTTP status and refusal category the gateway answers with (design §6.6). Phase 1 tasks add the
+// SMS template codes as they're confirmed against dev; an unknown code is a test-side typo, which
+// toBeCatalogueError (assertions.ts) fails fast on rather than letting it pass as any-error-occurred.
+export type ErrorCatalogueEntry = { httpStatus: number; category: number };
+
+export const errorCatalogue: Record<string, ErrorCatalogueEntry> = {
+  PlatformOnly: { httpStatus: 403, category: 3 },
+  SmsProviderInstanceNotFound: { httpStatus: 404, category: 2 },
+  SmsProviderInstanceAlreadyDisabled: { httpStatus: 409, category: 4 },
+};
