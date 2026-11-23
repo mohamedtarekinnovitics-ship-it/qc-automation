@@ -1,0 +1,79 @@
+// playwright.config.ts: the only Playwright config in the repo (te-st-01)
+import { defineConfig, devices, type Project } from '@playwright/test';
+import type { PlatformWorkerFixtures } from '@qc/platform-testing';
+import { loadAndValidate } from './src/shared/config/qc-run-settings';
+
+// te-st-03: validates the settings and refuses a disallowed suite or target before any test runs
+const settings = loadAndValidate();
+
+// Add one entry per Core-Services microservice once its API tests start (te-st-01 rule 01-02).
+const services: readonly string[] = [];
+const grpcServices: readonly string[] = [];
+const quarantined = /@quarantined/;
+
+const apiProjects: Project[] = services.map((service) => ({
+  name: `${service}-api`,
+  testDir: `tests/${service}`,
+  testIgnore: '**/grpc/**',
+  grepInvert: quarantined,
+}));
+
+const grpcProjects: Project[] = grpcServices.map((service) => ({
+  name: `${service}-grpc`,
+  testDir: `tests/${service}/grpc`,
+  grepInvert: quarantined,
+}));
+
+const signIn = ['web-e2e-setup']; // te-st-11: the storage states exist before any web test starts
+
+const webProjects: Project[] = [
+  { name: 'web-e2e-chromium', use: { ...devices['Desktop Chrome'] } },
+  { name: 'web-e2e-firefox', use: { ...devices['Desktop Firefox'] } },
+  { name: 'web-e2e-webkit', use: { ...devices['Desktop Safari'] } },
+  // te-st-13: only the @responsive journeys re-run at tablet and phone widths
+  { name: 'web-e2e-tablet', grep: /@responsive/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+  { name: 'web-e2e-mobile', grep: /@responsive/, use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } } },
+].map((project) => ({ ...project, testDir: 'tests/web-e2e', grepInvert: quarantined, dependencies: signIn }));
+
+export default defineConfig<{}, Pick<PlatformWorkerFixtures, 'platformOptions'>>({
+  globalSetup: './src/shared/config/global-setup.ts', // te-st-03: stamps the run metadata
+  fullyParallel: true,
+  workers: '50%',
+  forbidOnly: !!process.env.CI,
+  reporter: [
+    ['list'],
+    ['junit', { outputFile: 'reports/junit.xml' }],
+    ['allure-playwright', { resultsDir: 'allure-results' }],
+  ],
+  use: {
+    platformOptions: settings.platformTesting, // te-st-04: bound from the validated settings
+    // te-st-33 rule 33-05: the recording settings, set once here
+    trace: 'retain-on-failure', // traces are secrets: pipeline artifacts only (te-st-33)
+    screenshot: 'only-on-failure',
+    video: 'off',
+  },
+  projects: [
+    // te-st-11: signs each (tenant, role) pair in once; exempt from the tc-map check (rule 01-07)
+    { name: 'web-e2e-setup', testDir: 'tests/web-e2e', testMatch: /auth\.setup\.ts/ },
+    ...apiProjects,
+    ...grpcProjects,
+    ...webProjects,
+    {
+      name: 'smoke',
+      testDir: 'tests',
+      grep: /@smoke/,
+      grepInvert: quarantined,
+      dependencies: signIn,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'quarantine', // the --grep @quarantined run, report-only
+      testDir: 'tests',
+      grep: quarantined,
+      dependencies: signIn,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // rule 01-07: the name check; reads the --list output, launches no browser
+    { name: 'meta', testDir: 'tests/meta' },
+  ],
+});

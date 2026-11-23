@@ -1,0 +1,23 @@
+
+
+# qc-automation/.gitignore — te-st-31 rule 31-06; why each entry is never committed: te-st-33
+
+# Dependencies (installed by npm ci from the committed lockfile, te-st-01)
+node_modules/
+
+# Storage states are bearer credentials (te-st-11 #11-06)
+.auth/
+*.storage-state.json
+
+# Playwright run output: traces and screenshots are secrets or personal data (te-st-33)
+test-results/
+playwright-report/
+blob-report/
+
+# Reporter output, published as pipeline artifacts (te-st-22)
+reports/
+allure-results/
+allure-report/
+
+# Personal, non-secret overrides (te-st-03 #03-09)
+config/qc.local.json

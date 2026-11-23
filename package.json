@@ -1,0 +1,21 @@
+{
+  "name": "qc-automation",
+  "private": true,
+  "engines": {
+    "node": "24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@faker-js/faker": "10.6.0",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.6",
+    "allure-playwright": "3.15.0",
+    "orval": "8.49.0",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  }
+}
