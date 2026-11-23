@@ -3,7 +3,9 @@
 // No passwords here, ever — only the name of the environment variable that holds one.
 export type TestAccountTenant = 'platform' | 'primary' | 'isolationPartner';
 
-export type TestAccount = {
+// Task 3's interface: CatalogueEntry = Persona & {purpose, email, personaLine, passwordEnv, mfa}.
+// Named here already so Task 3 doesn't need to rename across files.
+export type CatalogueEntry = {
   tenant: TestAccountTenant;
   role: 'admin';
   purpose: 'primary';
@@ -13,12 +15,12 @@ export type TestAccount = {
   mfa: false;
 };
 
-export const catalogue: readonly TestAccount[] = [
+export const catalogue: readonly CatalogueEntry[] = [
   {
     tenant: 'platform',
     role: 'admin',
     purpose: 'primary',
-    email: 'admin@admin-console.dev-innovitics.com',
+    email: 'identity-admin@innovitics.com',
     personaLine: 'Platform console admin',
     passwordEnv: 'QC_PWD_PLATFORM_ADMIN',
     mfa: false,
@@ -27,7 +29,7 @@ export const catalogue: readonly TestAccount[] = [
     tenant: 'primary',
     role: 'admin',
     purpose: 'primary',
-    email: 'admin@tenant-a-admin.dev-innovitics.com',
+    email: 'admin@tenant-a.dev-innovitics.com',
     personaLine: 'Tenant A (primary) console admin',
     passwordEnv: 'QC_PWD_TENANT_A_ADMIN',
     mfa: false,
@@ -36,7 +38,7 @@ export const catalogue: readonly TestAccount[] = [
     tenant: 'isolationPartner',
     role: 'admin',
     purpose: 'primary',
-    email: 'admin@tenant-b-admin.dev-innovitics.com',
+    email: 'admin@tenant-b.dev-innovitics.com',
     personaLine: 'Tenant B (isolation partner) console admin',
     passwordEnv: 'QC_PWD_TENANT_B_ADMIN',
     mfa: false,
