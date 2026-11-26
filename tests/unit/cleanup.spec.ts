@@ -46,3 +46,21 @@ test('[local] cleanup: a failing action is annotated, does not throw, and later 
     { type: 'cleanup-failed', description: 'broken: retire refused: template is draft-only' },
   ]);
 });
+
+test('[local] cleanup: a failing action\'s annotation message is capped at 300 chars', async () => {
+  const registry = new CleanupRegistry();
+  const testInfo = fakeTestInfo();
+
+  registry.add('long', async () => {
+    throw new Error('x'.repeat(1000));
+  });
+
+  await registry.runAll(testInfo);
+
+  expect(testInfo.annotations).toHaveLength(1);
+  const [annotation] = testInfo.annotations;
+  expect(annotation.type).toBe('cleanup-failed');
+  expect(annotation.description).toBeDefined();
+  expect(annotation.description!.length).toBe(300);
+  expect(annotation.description!.startsWith('long: xxx')).toBe(true);
+});
