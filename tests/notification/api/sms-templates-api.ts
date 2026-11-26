@@ -62,6 +62,22 @@ export class SmsTemplatesApi {
     return { persona: `${this.session.persona.tenant}.${this.session.persona.role}`, route };
   }
 
+  // A request that fails its interim schema is never sent: it comes back as an ApiResult with
+  // httpStatus 0 and the Zod issues in parseError, so callers never see a thrown ZodError.
+  private invalid<T>(route: string, error: z.ZodError): ApiResult<T> {
+    const issues = error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`).join('; ');
+    return {
+      httpStatus: 0,
+      envelope: null,
+      data: null,
+      failure: null,
+      correlationId: null,
+      contentType: null,
+      parseError: `request not sent, failed client-side validation: ${issues}`,
+      ...this.ctx(route),
+    };
+  }
+
   async catalogue(): Promise<ApiResult<PlaceholderGroup[]>> {
     const route = '/api/admin/v1/notifications/sms-template-placeholders/catalogue';
     const raw = await this.session.call('GET', route);
@@ -69,9 +85,10 @@ export class SmsTemplatesApi {
   }
 
   async list(q: QueryOptions): Promise<ApiResult<PagedSmsTemplates>> {
-    const body = QueryOptionsSchema.parse(q);
     const route = `${SMS_TEMPLATES_BASE}/list`;
-    const raw = await this.session.call('POST', route, { data: body });
+    const checked = QueryOptionsSchema.safeParse(q);
+    if (!checked.success) return this.invalid(route, checked.error);
+    const raw = await this.session.call('POST', route, { data: checked.data });
     return toApiResult<PagedSmsTemplates>(raw, listDataSchema as z.ZodType<PagedSmsTemplates>, this.ctx(route));
   }
 
@@ -82,9 +99,10 @@ export class SmsTemplatesApi {
   }
 
   async create(body: CreateSmsTemplateRequest): Promise<ApiResult<SmsTemplateCreationResult>> {
-    const validated = CreateSmsTemplateRequestSchema.parse(body);
     const route = SMS_TEMPLATES_BASE;
-    const raw = await this.session.call('POST', route, { data: validated });
+    const checked = CreateSmsTemplateRequestSchema.safeParse(body);
+    if (!checked.success) return this.invalid(route, checked.error);
+    const raw = await this.session.call('POST', route, { data: checked.data });
     return toApiResult<SmsTemplateCreationResult>(raw, createDataSchema as z.ZodType<SmsTemplateCreationResult>, this.ctx(route));
   }
 
@@ -93,10 +111,11 @@ export class SmsTemplatesApi {
     body: SaveSmsTemplateDraftRequest,
     ifMatch?: string,
   ): Promise<ApiResult<SmsTemplateDraftSaveResult>> {
-    const validated = SaveSmsTemplateDraftRequestSchema.parse(body);
     const route = `${SMS_TEMPLATES_BASE}/${id}/draft`;
+    const checked = SaveSmsTemplateDraftRequestSchema.safeParse(body);
+    if (!checked.success) return this.invalid(route, checked.error);
     const raw = await this.session.call('PUT', route, {
-      data: validated,
+      data: checked.data,
       headers: ifMatch !== undefined ? { 'If-Match': ifMatch } : undefined,
     });
     return toApiResult<SmsTemplateDraftSaveResult>(raw, draftSaveDataSchema as z.ZodType<SmsTemplateDraftSaveResult>, this.ctx(route));
@@ -111,23 +130,26 @@ export class SmsTemplatesApi {
   }
 
   async retire(id: string, body: RetireSmsTemplateVersionRequest): Promise<ApiResult<UpdateResult>> {
-    const validated = RetireSmsTemplateVersionRequestSchema.parse(body);
     const route = `${SMS_TEMPLATES_BASE}/${id}/retire`;
-    const raw = await this.session.call('PATCH', route, { data: validated });
+    const checked = RetireSmsTemplateVersionRequestSchema.safeParse(body);
+    if (!checked.success) return this.invalid(route, checked.error);
+    const raw = await this.session.call('PATCH', route, { data: checked.data });
     return toApiResult<UpdateResult>(raw, retireDataSchema as z.ZodType<UpdateResult>, this.ctx(route));
   }
 
   async replaceSystem(id: string, body: ReplaceSystemSmsTemplateRequest): Promise<ApiResult<SmsTemplateCreationResult>> {
-    const validated = ReplaceSystemSmsTemplateRequestSchema.parse(body);
     const route = `${SMS_TEMPLATES_BASE}/${id}/replace-system`;
-    const raw = await this.session.call('POST', route, { data: validated });
+    const checked = ReplaceSystemSmsTemplateRequestSchema.safeParse(body);
+    if (!checked.success) return this.invalid(route, checked.error);
+    const raw = await this.session.call('POST', route, { data: checked.data });
     return toApiResult<SmsTemplateCreationResult>(raw, replaceSystemDataSchema as z.ZodType<SmsTemplateCreationResult>, this.ctx(route));
   }
 
   async versions(id: string, q: QueryOptions): Promise<ApiResult<PagedVersions>> {
-    const body = QueryOptionsSchema.parse(q);
     const route = `${SMS_TEMPLATES_BASE}/${id}/versions/list`;
-    const raw = await this.session.call('POST', route, { data: body });
+    const checked = QueryOptionsSchema.safeParse(q);
+    if (!checked.success) return this.invalid(route, checked.error);
+    const raw = await this.session.call('POST', route, { data: checked.data });
     return toApiResult<PagedVersions>(raw, versionsDataSchema as z.ZodType<PagedVersions>, this.ctx(route));
   }
 }

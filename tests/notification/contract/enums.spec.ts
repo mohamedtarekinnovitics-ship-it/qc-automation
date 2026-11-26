@@ -6,8 +6,8 @@
 // service. Step 2 confirms RetireSmsTemplateVersionRequest's field name the same way: by reading
 // what the service itself names in a validation refusal, never by guessing twice.
 import { z } from 'zod';
-import { test, expect, toApiResult } from '@qc/platform-testing';
-import { runMeta } from '../../../src/shared/config/qc-run-settings';
+import { toApiResult } from '@qc/platform-testing';
+import { test, expect } from '../../../src/shared/fixtures/shared-test';
 import { qcKey, qcName } from '../../../src/shared/data/synthetic';
 import { SmsTemplatesApi, type SmsTemplateDetail, type SmsTemplateVersion } from '../api/sms-templates-api';
 import type { CreateSmsTemplateRequest, RetireSmsTemplateVersionRequest } from './requests';
@@ -66,10 +66,13 @@ test('[local] contract: language and placeholder type values seen on dev', async
   expect(languagesSeen.has(Language.Arabic)).toBe(true);
 });
 
-test('[local] contract: the retire request field name matches the service (Task 8 Step 2)', async ({ sessions }) => {
+test('[local] contract: the retire request field name matches the service (Task 8 Step 2)', async ({ sessions, cleanup, runMeta }) => {
+  // Creates, publishes and retires a template, so it runs only on explicit opt-in (controller
+  // ruling 2026-11-26); the Phase 1 retire cases exercise the same field on every run.
+  test.skip(process.env.QC_PROBES !== '1', 'retire-field probe runs only with QC_PROBES=1');
   const session = await sessions.for({ tenant: 'primary', role: 'admin' });
   const api = new SmsTemplatesApi(session);
-  const { runId } = runMeta();
+  const { runId } = runMeta;
 
   // Own data only (design §4/§6.7): a template this check creates itself, published once so it
   // has a version retire can act on, then retired in cleanup below — never a pre-existing template.
@@ -87,10 +90,19 @@ test('[local] contract: the retire request field name matches the service (Task 
   expect(createResult).toBeSuccess();
   const id = createResult.data?.id;
   if (!id) throw new Error('[local] retire field check: create did not return an id');
-  // Printed unconditionally (template content/ids only, never a secret) so this check's own
-  // template is traceable from the run log even if a later assertion in this test throws first.
-  // eslint-disable-next-line no-console
-  console.log('RETIRE-FIELD-CHECK-TEMPLATE', JSON.stringify({ id, key: createBody.key }));
+  // Registered right after create, so it runs even if a later assertion throws: retire every
+  // version still published. A draft-only template has no delete route and is left as is.
+  cleanup.add(`retire probe template ${createBody.key}`, async () => {
+    const read = await api.get(id);
+    for (const v of read.data?.versions ?? []) {
+      if (v.status === 1 && typeof v.number === 'number') {
+        const r = await api.retire(id, { id, number: v.number });
+        if (r.httpStatus < 200 || r.httpStatus >= 300) {
+          throw new Error(`retire ${id} v${v.number} -> ${r.httpStatus} (correlation ${r.correlationId ?? 'none'})`);
+        }
+      }
+    }
+  });
 
   const afterCreate = await api.get(id);
   expect(afterCreate).toBeSuccess();
@@ -120,8 +132,8 @@ test('[local] contract: the retire request field name matches the service (Task 
   // drift guard — if the service ever renames it, this fails loudly instead of silently.
   expect(fieldName?.toLowerCase()).toBe('number');
 
-  // Clean up: retire the version this check just published, through the typed, schema-validated
-  // route (design §6.7 — templates are retired, never deleted; there is no delete route).
+  // Retire through the typed route and check the outcome; the registered cleanup then finds
+  // nothing still published (design §6.7: templates are retired, never deleted).
   const retireBody: RetireSmsTemplateVersionRequest = { id, number: currentVersion };
   const retireResult = await api.retire(id, retireBody);
   expect(retireResult).toBeSuccess();
