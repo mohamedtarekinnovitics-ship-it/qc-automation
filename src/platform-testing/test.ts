@@ -7,7 +7,7 @@
 import { test as base } from '@playwright/test';
 import type { PlatformOptions, QcRunSettings } from '../shared/config/qc-run-settings';
 import { CorrelationLog } from './correlation';
-import { SessionPool } from './session';
+import { SessionPool, bindCorrelation, unbindCorrelation } from './session';
 
 export type PlatformWorkerFixtures = {
   platformOptions: PlatformOptions;
@@ -49,11 +49,12 @@ export const test = base.extend<PlatformTestFixtures, PlatformWorkerFixtures>({
   correlation: [
     async ({ sessions }, use, testInfo) => {
       const log = new CorrelationLog();
-      sessions.correlationLog = log;
-
-      await use(log);
-
-      sessions.correlationLog = null;
+      bindCorrelation(sessions, log);
+      try {
+        await use(log);
+      } finally {
+        unbindCorrelation(sessions);
+      }
 
       if (testInfo.status !== testInfo.expectedStatus) {
         await testInfo.attach('correlation-ids.json', {

@@ -22,6 +22,7 @@ export abstract class Builder<T> {
     return this;
   }
 
+  // Shallow copy: enough for today's flat request shapes; a subclass with nested objects must deep-copy.
   build(): T {
     return { ...this.current };
   }

@@ -57,10 +57,14 @@ class ConsoleSessionImpl implements ConsoleSession {
     path: string,
     init?: { data?: unknown; headers?: Record<string, string> },
   ): Promise<RawResponse & { correlationId: string | null }> {
+    // Capture the log bound at call start, so a call resolving after its test ended can't record
+    // into the next test's log. Every call() must still be awaited inside the test body.
+    const log = boundLogs.get(this.pool) ?? null;
+
     const response = await this.request.fetch(path, {
       method,
       data: init?.data,
-      headers: init?.headers,
+      headers: withoutEnforcedHeaders(init?.headers),
     });
 
     const headers = response.headers();
@@ -68,19 +72,34 @@ class ConsoleSessionImpl implements ConsoleSession {
     const bodyText = await response.text();
     const status = response.status();
 
-    this.pool.correlationLog?.record({ method, path, status, correlationId });
+    log?.record({ method, path, status, correlationId });
 
     return { status, headers, bodyText, correlationId };
   }
 }
 
+// X-CSRF and Origin come from the context and must reach every request; a per-call header with
+// the same name would override them, so those two are dropped from caller-supplied headers.
+const ENFORCED_HEADERS = new Set(['x-csrf', 'origin']);
+function withoutEnforcedHeaders(headers?: Record<string, string>): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !ENFORCED_HEADERS.has(name.toLowerCase())));
+}
+
+// Which CorrelationLog each pool records into. Module-private: only test.ts binds it, through
+// bindCorrelation/unbindCorrelation, which index.ts does not re-export, so specs can't reach it.
+const boundLogs = new WeakMap<SessionPool, CorrelationLog>();
+
+export function bindCorrelation(pool: SessionPool, log: CorrelationLog): void {
+  boundLogs.set(pool, log);
+}
+
+export function unbindCorrelation(pool: SessionPool): void {
+  boundLogs.delete(pool);
+}
+
 export class SessionPool {
   private readonly sessions = new Map<string, ConsoleSession>();
-
-  // Set by the SDK's auto `correlation` test fixture (test.ts) for the life of one test, and
-  // cleared after; every session's call() records into whichever log is currently bound. Workers
-  // run one test at a time, so this never races between tests sharing the same cached session.
-  correlationLog: CorrelationLog | null = null;
 
   constructor(
     private readonly playwright: PlaywrightWorkerArgs['playwright'],
