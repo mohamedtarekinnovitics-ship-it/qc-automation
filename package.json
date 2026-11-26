@@ -9,7 +9,7 @@
     "test": "playwright test",
     "test:unit": "playwright test --project=unit",
     "meta": "node scripts/run-meta.mjs",
-    "gen:notification": "echo \"gen:notification: placeholder, body filled in Task 6\""
+    "gen:notification": "orval --config orval.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
