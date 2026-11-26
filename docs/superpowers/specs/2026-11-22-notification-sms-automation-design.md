@@ -328,7 +328,7 @@ Each phase starts by re-reading its test cases' steps in ADO, because titles alo
 3. **te-st-04 / te-st-03 don't fit the cookie-BFF console model.** Report this to the Brain owners with section 7.
 4. **No QC tenant or provisioned QC accounts on dev.** Ask the dev/Identity owners; this is what unblocks the
    `@shared-state` cases.
-5. **The shared password `<redacted>`** was shared in chat; rotate it once automation accounts exist.
+5. **The shared password (value deliberately not recorded)** was shared in chat; rotate it once automation accounts exist.
 
 ## 11. Left to the builder
 

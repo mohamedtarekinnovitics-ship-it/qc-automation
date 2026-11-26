@@ -497,7 +497,7 @@ Every test uses the platform persona (the default), arranges through `arrange`, 
 - [ ] **Step 1: Full run:** `npm run typecheck && npm run test:unit && npx playwright test --project=notification-api --project=web-e2e-chromium && npm run meta`. Expected: all green, with only 22374 and 18562 excluded (and 22371 skipped, with its reason, if dev has no inherited template).
 - [ ] **Step 2: Check traceability:** `tc-map.json` holds exactly the 22 automated case ids and titles (13 API + 9 web; 22374 and 18562 count, because they are written), and its `refreshed` date is updated.
 - [ ] **Step 3: Leak check:**
-  - `git grep -nIi -e "<redacted>" -e "__Host-" -e "QC_PWD_.*=" -- . ':!docs'` finds no secret values. The cookie *name* may appear in `session.ts` comments.
+  - `git grep -nIi -e "$env:QC_PWD_TENANT_A_ADMIN" -e "__Host-" -e "QC_PWD_.*=" -- . ':!docs'` finds no secret values. The cookie *name* may appear in `session.ts` comments.
   - `git status` shows no `.auth/`, `reports/` or `test-results/`.
 - [ ] **Step 4: Report** to Mohamed:
   - pass/fail per case
