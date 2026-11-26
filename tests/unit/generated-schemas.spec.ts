@@ -1,11 +1,12 @@
 // tests/unit/generated-schemas.spec.ts (te-st-07): the orval-generated strict Zod schema for
 // `GET /sms-templates/{id}` parses a real response shape and rejects anything the contract doesn't name.
 //
-// The fixture (tests/unit/fixtures/sms-template-detail.json) is SYNTHETIC: this task's dev calls were
-// limited to GETs of the spec document, so it is built field-for-field from the committed snapshot's
-// BaseResponse + SmsTemplateDetailResponse schemas rather than a live capture. See the task-6 report for
-// the concern this raises; replace it with a real captured response once a run is allowed to read live
-// SMS template data, and re-run this spec to confirm the schema still holds.
+// The fixture (tests/unit/fixtures/sms-template-detail.json) is a REAL capture (Task 8, 2026-11-26):
+// `GET /api/admin/v1/notifications/sms-templates/{id}` against tenant-a dev, for a pre-existing,
+// draft-only template ("Hub QA empty english", read-only — not created or modified by this run).
+// It replaces the Task 6 synthetic placeholder now that a run is allowed to read live SMS template
+// data (design §4 "own data only" governs writes; GETs of shared data are fine). The body carries
+// template content only — no cookies, tokens or personal data.
 import { test, expect } from '@playwright/test';
 import { AdminNotificationsSmsTemplatesIdGetResponse } from '../../generated/notification/notification.zod';
 import fixture from './fixtures/sms-template-detail.json';

@@ -1,0 +1,136 @@
+// tests/notification/contract/enums.spec.ts ([local] contract: language and placeholder type
+// values seen on dev, Task 8): the Gateway spec types Language and PlaceholderType as plain `int`
+// (design §6.5 — request/response bodies carry no enum membership for them), so they aren't part
+// of the generated contract. Step 1 reads the real values from dev and asserts the pinned numbers
+// in enums.ts, so drift in either enum fails this test loudly instead of silently mismatching the
+// service. Step 2 confirms RetireSmsTemplateVersionRequest's field name the same way: by reading
+// what the service itself names in a validation refusal, never by guessing twice.
+import { z } from 'zod';
+import { test, expect, toApiResult } from '@qc/platform-testing';
+import { runMeta } from '../../../src/shared/config/qc-run-settings';
+import { qcKey, qcName } from '../../../src/shared/data/synthetic';
+import { SmsTemplatesApi, type SmsTemplateDetail, type SmsTemplateVersion } from '../api/sms-templates-api';
+import type { CreateSmsTemplateRequest, RetireSmsTemplateVersionRequest } from './requests';
+import { Language, PlaceholderType } from './enums';
+
+test('[local] contract: language and placeholder type values seen on dev', async ({ sessions }) => {
+  const session = await sessions.for({ tenant: 'primary', role: 'admin' });
+  const api = new SmsTemplatesApi(session);
+
+  const catalogueResult = await api.catalogue();
+  expect(catalogueResult).toBeSuccess();
+  const placeholders = (catalogueResult.data ?? []).flatMap((group) => group.placeholders ?? []);
+  const placeholderTypesSeen = placeholders.map((p) => ({ name: p.name, type: p.type }));
+
+  const listResult = await api.list({ pageNumber: 1, pageSize: 20 });
+  expect(listResult).toBeSuccess();
+
+  type TwoLanguageTemplate = { id: string; names: SmsTemplateDetail['names']; texts: SmsTemplateVersion['texts'] };
+  let twoLanguageTemplate: TwoLanguageTemplate | null = null;
+  for (const item of listResult.data?.items ?? []) {
+    if (!item.id) continue;
+    const detailResult = await api.get(item.id);
+    const detail = detailResult.data;
+    if (detail && (detail.supportedLanguages ?? []).length === 2) {
+      const firstVersion = (detail.versions ?? [])[0];
+      twoLanguageTemplate = { id: item.id, names: detail.names, texts: firstVersion?.texts };
+      break;
+    }
+  }
+
+  await test.info().attach('enum-values-seen-on-dev.json', {
+    body: JSON.stringify({ placeholderTypesSeen, twoLanguageTemplate }, null, 2),
+    contentType: 'application/json',
+  });
+
+  // Pinned assertions (observed on dev 2026-11-26; values recorded with their evidence in
+  // enums.ts): drift in either enum now fails loudly instead of mismatching the service silently.
+  expect(placeholderTypesSeen).toEqual(
+    expect.arrayContaining([
+      { name: 'customer_name', type: PlaceholderType.Name },
+      { name: 'reference_number', type: PlaceholderType.Reference },
+      { name: 'transaction_amount', type: PlaceholderType.Amount },
+      { name: 'customer_phone', type: PlaceholderType.Phone },
+      { name: 'event_date', type: PlaceholderType.Date },
+      { name: 'event_time', type: PlaceholderType.Time },
+      { name: 'action_link', type: PlaceholderType.Link },
+    ]),
+  );
+
+  expect(twoLanguageTemplate).not.toBeNull();
+  const languagesSeen = new Set<number>([
+    ...(twoLanguageTemplate?.names ?? []).map((n) => n.language).filter((l): l is number => l !== undefined),
+    ...(twoLanguageTemplate?.texts ?? []).map((t) => t.language).filter((l): l is number => l !== undefined),
+  ]);
+  expect(languagesSeen.has(Language.English)).toBe(true);
+  expect(languagesSeen.has(Language.Arabic)).toBe(true);
+});
+
+test('[local] contract: the retire request field name matches the service (Task 8 Step 2)', async ({ sessions }) => {
+  const session = await sessions.for({ tenant: 'primary', role: 'admin' });
+  const api = new SmsTemplatesApi(session);
+  const { runId } = runMeta();
+
+  // Own data only (design §4/§6.7): a template this check creates itself, published once so it
+  // has a version retire can act on, then retired in cleanup below — never a pre-existing template.
+  const createBody: CreateSmsTemplateRequest = {
+    key: qcKey(runId),
+    names: [{ language: Language.English, name: qcName(runId, 'retire field check') }],
+    tokens: [],
+    texts: [{ language: Language.English, text: 'qc automation retire field-name check' }],
+    isPriority: false,
+    isTargeted: false,
+    changeNote: 'qc automation: Task 8 Step 2 retire field-name check',
+  };
+
+  const createResult = await api.create(createBody);
+  expect(createResult).toBeSuccess();
+  const id = createResult.data?.id;
+  if (!id) throw new Error('[local] retire field check: create did not return an id');
+  // Printed unconditionally (template content/ids only, never a secret) so this check's own
+  // template is traceable from the run log even if a later assertion in this test throws first.
+  // eslint-disable-next-line no-console
+  console.log('RETIRE-FIELD-CHECK-TEMPLATE', JSON.stringify({ id, key: createBody.key }));
+
+  const afterCreate = await api.get(id);
+  expect(afterCreate).toBeSuccess();
+  const draftToken = afterCreate.data?.version;
+  if (!draftToken) throw new Error('[local] retire field check: get after create returned no version (If-Match) token');
+
+  const publishResult = await api.publish(id, draftToken);
+  expect(publishResult).toBeSuccess();
+
+  const afterPublish = await api.get(id);
+  expect(afterPublish).toBeSuccess();
+  const currentVersion = afterPublish.data?.currentVersion;
+  if (currentVersion === null || currentVersion === undefined) {
+    throw new Error('[local] retire field check: template has no currentVersion after publish');
+  }
+
+  // test-only: bypass RetireSmsTemplateVersionRequestSchema with session.call directly, so the
+  // service's own 400 names the field requests.ts must use — never guessed twice.
+  const emptyRetireRaw = await session.call('PATCH', `/api/admin/v1/notifications/sms-templates/${id}/retire`, {
+    data: {},
+  });
+  const emptyRetireResult = toApiResult(emptyRetireRaw, z.unknown(), { persona: 'primary.admin', route: 'retire (empty body, test-only)' });
+  const fieldName = emptyRetireResult.envelope?.validationList?.[0]?.fieldName ?? null;
+
+  expect(fieldName).not.toBeNull();
+  // requests.ts's RetireSmsTemplateVersionRequest already names this field; this assertion is the
+  // drift guard — if the service ever renames it, this fails loudly instead of silently.
+  expect(fieldName?.toLowerCase()).toBe('number');
+
+  // Clean up: retire the version this check just published, through the typed, schema-validated
+  // route (design §6.7 — templates are retired, never deleted; there is no delete route).
+  const retireBody: RetireSmsTemplateVersionRequest = { id, number: currentVersion };
+  const retireResult = await api.retire(id, retireBody);
+  expect(retireResult).toBeSuccess();
+
+  const afterRetire = await api.get(id);
+  expect(afterRetire).toBeSuccess();
+  // Observed on dev: a template whose only version was just retired reads back with an empty
+  // `versions` list (it no longer lists any published/active version) rather than keeping the
+  // retired entry with a changed `status`.
+  const stillPublished = (afterRetire.data?.versions ?? []).some((v) => v.number === currentVersion && v.status === 1);
+  expect(stillPublished).toBe(false);
+});
