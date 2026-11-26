@@ -59,7 +59,9 @@ export default defineConfig<{}, Pick<PlatformWorkerFixtures, 'platformOptions'>>
   },
   projects: [
     // te-st-11: signs each (tenant, role) pair in once; exempt from the tc-map check (rule 01-07)
-    { name: 'auth-setup', testDir: 'tests/web-e2e', testMatch: /auth\.setup\.ts/ },
+    // trace: 'off' — Playwright's trace records a fill action's title as `Fill "<value>"`, which would put
+    // the real password in test-results; this project's own thrown error is the diagnostic instead.
+    { name: 'auth-setup', testDir: 'tests/web-e2e', testMatch: /auth\.setup\.ts/, use: { trace: 'off' } },
     ...apiProjects,
     ...grpcProjects,
     ...webProjects,

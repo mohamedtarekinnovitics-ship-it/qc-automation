@@ -1,13 +1,16 @@
 // te-st-32 (Test Accounts & Personas, proposed shape): one entry per (tenant, role) pair.
 // Task 3 adds accountFor, storageStatePath and Persona helpers on top of this list.
 // No passwords here, ever — only the name of the environment variable that holds one.
+import { consoleFor, type QcRunSettings } from '../config/qc-run-settings';
+
 export type TestAccountTenant = 'platform' | 'primary' | 'isolationPartner';
 
-// Task 3's interface: CatalogueEntry = Persona & {purpose, email, personaLine, passwordEnv, mfa}.
-// Named here already so Task 3 doesn't need to rename across files.
-export type CatalogueEntry = {
+export type Persona = {
   tenant: TestAccountTenant;
   role: 'admin';
+};
+
+export type CatalogueEntry = Persona & {
   purpose: 'primary';
   email: string;
   personaLine: string;
@@ -44,3 +47,18 @@ export const catalogue: readonly CatalogueEntry[] = [
     mfa: false,
   },
 ] as const;
+
+// te-st-32 #32-10: a test asks for an account by persona; no spec holds a literal email.
+export function accountFor(p: Persona): CatalogueEntry {
+  const entry = catalogue.find((candidate) => candidate.tenant === p.tenant && candidate.role === p.role);
+  if (!entry) {
+    throw new Error(`No catalogue account for persona ${p.tenant}.${p.role}`);
+  }
+  return entry;
+}
+
+// te-st-11 #11-01: one storage-state file per (tenant, role), named from the console slug.
+export function storageStatePath(settings: QcRunSettings, p: Persona): string {
+  const { slug } = consoleFor(settings, p.tenant);
+  return `.auth/${slug}.${p.role}.json`;
+}
