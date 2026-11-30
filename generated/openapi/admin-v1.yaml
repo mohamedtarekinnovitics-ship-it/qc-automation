@@ -16,7 +16,8 @@ info:
     host list or client profile is not ready answers `503` with `Retry-After: 10` and `{"error": "console_unavailable"}`.
     On a console host every other `GET`/`HEAD` is forwarded to the console's single-page-app site, and `/bff`, `/connect`,
     `/.well-known`, `/api`, `/health`, `/swagger` and `/openapi` paths that match no route answer `404` with
-    `{"error": "not_found"}`, never HTML.
+    `{"error": "not_found"}`, never HTML. A path id that is not a UUID matches no route, so it is answered the same way: `404` with
+    `{"error": "not_found"}`, not a validation `400`.
 
     **Session.** Sign in by navigating to `/bff/login` on the console's own host; the gateway runs the OIDC code flow with
     Core.Identity (the host decides the client: `admin-console` on the platform console, `tenant-admin-console` on a tenant
@@ -24,8 +25,9 @@ info:
     platform console, `__Host-tenant-admin-console` on a tenant console; `__Host-Admin-Session` on the pre-PH1 shared host).
     A session belongs to the host and client it was issued for: the same cookie value sent to another host is refused with
     `401`. The platform console takes platform administrators (user type `0`) only, and a console listed for a store takes that
-    store's users only. Every `/api/admin/v1/*` call rides on the cookie (`credentials: 'include'`) - bearer tokens are refused on
-    these routes (empty `400`).
+    store's users only. Every `/api/admin/v1/*` call rides on the cookie (`credentials: 'include'`) - an `Authorization` header of any
+    kind, even an empty one, is refused on these routes and on `/bff/logout` with an empty `400`, on a `GET` too, before
+    routing, sign-in or the CSRF check.
 
     **Writes** (`POST`/`PUT`/`PATCH`/`DELETE`) must carry `X-CSRF: 1` and come from the console host's own `Origin`
     (the pre-PH1 shared host takes the configured allowlist, and Development also takes an allowlisted loopback origin);
@@ -36,7 +38,9 @@ info:
 
     **Responses** from Identity use the `BaseResponse` envelope: `responseCode` mirrors the HTTP status, a refusal's
     `responseData.code` names Identity's ApiErrorCode, `responseMessage` is localized by `Accept-Language` (`en`/`ar`), and `validationList`
-    carries field errors on a `400`. Gateway-made refusals (`401`, `403`, `429`, `502`, `504`) have an empty body.
+    carries field errors on a `400`. Gateway-made refusals have an empty body: `400` (an `Authorization` header on a cookie route), `401`, `403`, `404` (no route
+    matched, except the JSON `not_found` answer described above), `429`, `502` and `504`. One gateway 400 has a JSON body:
+    `{"error":"request_incomplete"}` when the gateway could not read the request body to the end (retry it).
     Every response carries `X-Correlation-Id`.
 
     **Deprecated paths.** The admin API's old `/admin/v1/...` paths are a deprecated alias of `/api/admin/v1/...`: the
@@ -62,6 +66,8 @@ tags:
     description: Role lookup, holders, grant and revoke at one branch
   - name: Staff Administration
     description: 'Staff accounts: list, create, read, update, delete, restore, unlock, end sessions'
+  - name: Invitations
+    description: 'Invite a person into your own tenant or branch with the roles you hold; list, retry delivery, revoke (IAM-003-02, ADR-0079)'
   - name: Customer Administration
     description: 'Customer accounts: list, read, update, delete, restore, unlock, end sessions, masked summaries (customers register themselves, so there is no create)'
   - name: Tenants & Branches
@@ -196,37 +202,45 @@ paths:
           example: /user-management
       responses:
         '302':
-          description: Redirect to Core.Identity's `/connect/authorize` on this gateway host.
+          description: Redirect to Core.Identity's `/connect/authorize` on this console host. The gateway asks for the scopes `openid offline_access profile email` with `response_mode=form_post`.
           headers:
             Location:
               schema:
                 type: string
-              example: https://core-gateway-dev.dev-innovitics.com/connect/authorize?client_id=core-admin-gateway&redirect_uri=https%3A%2F%2Fcore-gateway-dev.dev-innovitics.com%2Fbff%2Fcallback&response_type=code&scope=openid%20profile%20offline_access&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=CfDJ8...
+              example: https://tenant-a-admin.dev-innovitics.com/connect/authorize?client_id=tenant-admin-console&redirect_uri=https%3A%2F%2Ftenant-a-admin.dev-innovitics.com%2Fbff%2Fcallback&response_type=code&scope=openid%20offline_access%20profile%20email&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&response_mode=form_post&state=CfDJ8...
         '404':
           $ref: '#/components/responses/NotAConsoleHost'
         '503':
           $ref: '#/components/responses/ConsoleHostUnavailable'
 
   /bff/callback:
-    get:
+    post:
       tags:
         - Console session (BFF)
       summary: OIDC Callback (gateway-internal)
       operationId: bffCallback
       description: |
-        Identity's redirect target for the console's client. Handled by the gateway's OIDC middleware: it redeems the code, stores the tokens in the Redis ticket store, sets the host's `__Host-` session cookie and redirects to the `returnUrl` given to `/bff/login`. **Not called by the SPA.** Only the host that started the sign-in can finish it. Not served on API hosts or unknown hosts.
+        Identity's redirect target for the console's client. Identity answers `/connect/authorize` with an auto-submitting HTML form (`response_mode=form_post`), so the browser **POSTs** `application/x-www-form-urlencoded` `code` and `state` (and `iss`, where Identity sends it) to this address; a `GET` with a query string is not how it arrives. Handled by the gateway's OIDC middleware: it redeems the code, stores the tokens in the Redis ticket store, sets the host's `__Host-` session cookie and redirects to the `returnUrl` given to `/bff/login`. **Not called by the SPA.** Only the host that started the sign-in can finish it. It takes no `X-CSRF` header: the browser's form post cannot send one. Not served on API hosts or unknown hosts.
       security: []
-      parameters:
-        - name: code
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - code
+                - state
+              properties:
+                code:
+                  type: string
+                  description: The authorization code Identity issued.
+                state:
+                  type: string
+                  description: The `state` value from the `/bff/login` redirect, returned unchanged.
+                iss:
+                  type: string
+                  description: The issuer, where Identity includes it.
       responses:
         '302':
           description: Session established; redirect to the landing page.
@@ -234,7 +248,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              example: __Host-admin-console=CfDJ8...; path=/; secure; samesite=lax; httponly
+              example: __Host-tenant-admin-console=CfDJ8...; path=/; secure; samesite=lax; httponly
         '401':
           description: The sign-in was refused, with an empty body and no session cookie. The code was redeemed for another host or client than the one that started the sign-in, Identity returned an error, the access token did not verify, or this user may not use this console (a non-platform user on the platform console, or a user of another store on a store's console).
         '404':
@@ -259,10 +273,12 @@ paths:
                 $ref: '#/components/schemas/BffUser'
               example:
                 sub: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
-                clientId: core-admin-gateway
+                clientId: tenant-admin-console
                 tenantId: '1'
-                userType: '2'
+                userType: '1'
                 entitlements: TNT-ROLES:R TNT-ROLES:C TNT-ROLES:U TNT-STAFF:R TNT-BRANCHES:R
+                branchEntitlements:
+                  3f6b2a1c-8d4e-4f5a-9b6c-7d8e9f0a1b2c: TNT-STAFF:R TNT-STAFF:U
                 name: Sara Al-Harbi
                 email: sara.alharbi@example.com
                 locale: ar
@@ -304,7 +320,7 @@ paths:
       summary: Admin Sign-out
       operationId: bffLogout
       description: |
-        Ends the session: removes the server-side ticket, clears the host's `__Host-` session cookie and signs out at Core.Identity (end-session) on this host. Identity then returns the browser to `https://{host}/bff/signed-out`, which redirects to the landing page. Submit it as a top-level form post or follow the redirect; like every cookie write it needs the host's own `Origin` and `X-CSRF: 1`. Not served on API hosts or unknown hosts.
+        Ends the session: removes the server-side ticket, clears the host's `__Host-` session cookie and signs out at Core.Identity (end-session) on this host. Identity then returns the browser to `https://{host}/bff/signed-out`, which redirects to the landing page. Send it as a `fetch` POST with `X-CSRF: 1` (a form post cannot carry that header and is answered `403`), then follow the redirect; like every cookie write it also needs the host's own `Origin`. Not served on API hosts or unknown hosts.
       parameters:
         - $ref: '#/components/parameters/XCsrf'
       responses:
@@ -501,25 +517,45 @@ paths:
                 hasValidationErrors: false
                 timestamp: '2026-10-28T09:15:02Z'
         '400':
-          description: 'Validation: a filter or sort field the list does not support (any field outside the documented sets,
-            e.g. `UserTypeId`). `fieldName` is `filters[i]` / `sort[i]`, `errorCode` `Unsupported`.'
+          description: |
+            Validation:
+            - A filter or sort field the list does not support (any field outside the documented sets, e.g. `UserTypeId`). `fieldName` is `filters[i]` / `sort[i]`, `errorCode` `Unsupported`.
+            - A sort `direction` other than `asc`, `desc`, `ascending` or `descending` (any case): `fieldName` `queryOptions.sort[0]` (the index of the sort entry), `errorCode` `Invalid`, and the message names the direction and the field.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-              example:
-                responseData: null
-                responseCode: 400
-                responseMessage: Validation Errors
-                validationList:
-                  - fieldName: filters[0]
-                    validationMessage: '''UserTypeId'' cannot be used to filter this list.'
-                    page: null
-                    errorCode: Unsupported
-                internalCode: 0
-                isSuccess: false
-                hasValidationErrors: true
-                timestamp: '2026-10-28T09:15:03Z'
+              examples:
+                unsupportedField:
+                  summary: A filter field the list does not support.
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: filters[0]
+                        validationMessage: '''UserTypeId'' cannot be used to filter this list.'
+                        page: null
+                        errorCode: Unsupported
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-10-28T09:15:03Z'
+                sortDirection:
+                  summary: A sort direction other than asc, desc, ascending or descending.
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: queryOptions.sort[0]
+                        validationMessage: The direction 'dsc' cannot be used to sort by Name; use asc or desc.
+                        page: null
+                        errorCode: Invalid
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-10-28T09:15:03Z'
         '401':
           $ref: '#/components/responses/SessionRequired'
         '403':
@@ -1550,7 +1586,7 @@ paths:
       summary: Delete a Role and All Its Grants
       operationId: adminIdentityRolesDelete
       description: |
-        Soft-deletes the role and revokes every grant of it in one save. The role is **kept** with its names, descriptions and permissions (status `deleted`, listed with `status=deleted`) and can be restored (`PUT .../roles/{id}/restore`); its name stays reserved. Every later write to it - rename, status, assignments, grants - answers `409 RoleDeleted` "Deleted roles cannot be edited." (23797). Confirmation is the client's job (show `DeletionPreview`); `confirmedHolderCount` (query) is optional and kept for backward compatibility - it is **not** compared with the holder count, only rejected when negative. A concurrent edit does not stop the deletion.
+        Soft-deletes the role and revokes every grant of it in one save. The role is **kept** with its names, descriptions and permissions (status `deleted`, listed with `status=deleted`) and can be restored (`PUT .../roles/{id}/restore`); its name stays reserved. Every later write to it - rename, status, assignments, grants - answers `409 RoleDeleted` "Deleted roles cannot be edited." (23797). The deletion runs only on the holder count the administrator confirmed (8157 BR-02/BR-03): send `DeletionPreview`'s `holderCount` as `confirmedHolderCount` (query, **required**). Missing is the validation 400; a count that no longer matches is `409 RoleDeletionNotConfirmed`, whose message states the current count - nothing is deleted, show it and confirm again. A grant made after the confirmed count was checked is removed by the deletion (BR-05).
 
         **Permission:** `TNT-ROLES:D`
 
@@ -1564,6 +1600,8 @@ paths:
             format: uuid
         - name: confirmedHolderCount
           in: query
+          required: true
+          description: The `holderCount` the deletion preview showed.
           schema:
             type: integer
             format: int32
@@ -1595,7 +1633,7 @@ paths:
                 hasValidationErrors: false
                 timestamp: '2026-10-28T09:15:58Z'
         '400':
-          description: 'Validation: negative `confirmedHolderCount`.'
+          description: 'Validation: `confirmedHolderCount` missing (`Required`, "Confirm the deletion before this role and its grants are removed.") or negative (`Range`).'
           content:
             application/json:
               schema:
@@ -1606,9 +1644,9 @@ paths:
                 responseMessage: Validation Errors
                 validationList:
                   - fieldName: confirmedHolderCount
-                    validationMessage: The confirmed count must be zero or more.
+                    validationMessage: Confirm the deletion before this role and its grants are removed.
                     page: null
-                    errorCode: Range
+                    errorCode: Required
                 internalCode: 0
                 isSuccess: false
                 hasValidationErrors: true
@@ -1652,6 +1690,26 @@ paths:
                 isSuccess: false
                 hasValidationErrors: false
                 timestamp: '2026-10-28T09:15:00Z'
+        '409':
+          description: |
+            - `RoleDeletionNotConfirmed`: the role's holders changed since the count was confirmed; the message states the current count. Nothing was deleted - show it and confirm again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              example:
+                responseData:
+                  success: false
+                  message: 3 users currently hold this role and will lose it. Confirm to delete.
+                  category: 4
+                  code: RoleDeletionNotConfirmed
+                responseCode: 409
+                responseMessage: 3 users currently hold this role and will lose it. Confirm to delete.
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: '2026-11-29T09:15:02Z'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -1861,6 +1919,375 @@ paths:
           description: 'Forbidden: the session lacks `TNT-ROLES:R` or `TNT-ROLES:EXPORT` (both are needed - viewing never gives the right to export), or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.'
         '500':
           description: 'The file could not be built - nothing was given. Show "The export could not be created. Please try again." / "تعذَّر إنشاء ملف التصدير. يُرجى المحاولة مرة أخرى." and let the administrator retry.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /api/admin/v1/identity/roles/bulk-preview:
+    post:
+      tags:
+        - Roles Management
+      summary: Preview a Bulk Switch On, Switch Off or Remove
+      operationId: adminIdentityRolesBulkPreview
+      description: |
+        How each selected role would come out of the action, and the counts the switch-off / remove confirmation shows (23799). Read only - nothing changes. `roleCount`, `grantCount` and `holderCount` count only the roles that would change; send `roleCount` and `grantCount` back as the action's confirmation. `message` is that confirmation's text; null for switch-on, which needs none. Another tenant's role answers like an unknown one (`not-found`).
+
+        **Permission:** `TNT-ROLES:R`
+
+        **Upstream:** Core.Identity `POST /api/Role/BulkPreview`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, roleIds]
+              properties:
+                action:
+                  type: string
+                  enum: [switch-on, switch-off, remove]
+                roleIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: 1 to 50 role keys, each once - otherwise 400 and nothing changes.
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Every selected role, in the order sent.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        type: object
+                        properties:
+                          action:
+                            type: string
+                          roleCount:
+                            type: integer
+                          grantCount:
+                            type: integer
+                          holderCount:
+                            type: integer
+                          message:
+                            type: string
+                            nullable: true
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                roleId:
+                                  type: string
+                                  format: uuid
+                                name:
+                                  type: string
+                                outcome:
+                                  type: string
+                                  enum: [will-change, no-change, refused]
+                                reason:
+                                  type: string
+                                  nullable: true
+                                  enum: [not-found, deleted, system-role, null]
+                                message:
+                                  type: string
+                                  nullable: true
+              example:
+                responseData:
+                  action: switch-off
+                  roleCount: 2
+                  grantCount: 5
+                  holderCount: 4
+                  message: 2 roles will be switched off. 5 grants will stop giving permissions until the roles are switched on again.
+                  items:
+                    - roleId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      name: Cashier
+                      outcome: will-change
+                      reason: null
+                      message: null
+                    - roleId: 9b2f1c3e-0d4a-4e7b-8a61-5c3f2e1d0b9a
+                      name: Retired
+                      outcome: no-change
+                      reason: null
+                      message: null
+        '400':
+          description: The selection is empty, over 50, holds an empty key or names a role twice; a confirmed count is negative. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `TNT-ROLES:R`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.'
+  /api/admin/v1/identity/roles/bulk-status:
+    post:
+      tags:
+        - Roles Management
+      summary: Switch Several Roles On or Off
+      operationId: adminIdentityRolesBulkSetStatus
+      description: |
+        Each selected role is switched by the single switch's rules and saved on its own (23799, Identity ADR-0080): one that cannot be changed is a row of the result and stops nothing. A system role is refused; a role already in the status is `no-change`. Switch-off needs the preview's counts as `confirmedRoleCount` / `confirmedGrantCount`; switch-on needs none. The effect on each holder starts at their next token. After a lost answer, reload the list - nothing is assumed done.
+
+        **Permission:** `TNT-ROLES:U`
+
+        **Upstream:** Core.Identity `POST /api/Role/BulkSetStatus` (15 s - the gateway's ceiling)
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleIds, isActive]
+              properties:
+                roleIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: 1 to 50 role keys, each once - otherwise 400 and nothing changes.
+                  items:
+                    type: string
+                    format: uuid
+                isActive:
+                  type: boolean
+                confirmedRoleCount:
+                  type: integer
+                  minimum: 0
+                  description: '`roleCount` from `bulk-preview`. Required for a switch-off.'
+                confirmedGrantCount:
+                  type: integer
+                  minimum: 0
+                  description: '`grantCount` from `bulk-preview`. Required for a switch-off.'
+      responses:
+        '200':
+          description: One row per role, in the order sent.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        type: object
+                        properties:
+                          success:
+                            type: boolean
+                          message:
+                            type: string
+                            description: '"[X] roles were updated. [Y] were not."'
+                          data:
+                            type: object
+                            properties:
+                              action:
+                                type: string
+                              doneCount:
+                                type: integer
+                              noChangeCount:
+                                type: integer
+                              refusedCount:
+                                type: integer
+                              items:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    roleId:
+                                      type: string
+                                      format: uuid
+                                    name:
+                                      type: string
+                                    outcome:
+                                      type: string
+                                      enum: [done, no-change, refused]
+                                    reason:
+                                      type: string
+                                      nullable: true
+                                      enum: [not-found, deleted, system-role, conflict, null]
+                                    message:
+                                      type: string
+                                      nullable: true
+              example:
+                responseData:
+                  success: true
+                  message: 2 roles were updated. 1 were not.
+                  data:
+                    action: switch-off
+                    doneCount: 2
+                    noChangeCount: 0
+                    refusedCount: 1
+                    items:
+                      - roleId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                        name: Cashier
+                        outcome: done
+                        reason: null
+                        message: null
+                      - roleId: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                        name: Tenant Administrator
+                        outcome: refused
+                        reason: system-role
+                        message: System roles cannot be switched off or deleted.
+                      - roleId: 16fd2706-8baf-433b-82eb-8c7fada847da
+                        name: Teller
+                        outcome: done
+                        reason: null
+                        message: null
+        '400':
+          description: The selection is empty, over 50, holds an empty key or names a role twice; a confirmed count is negative. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `TNT-ROLES:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.'
+        '409':
+          description: '`RoleBulkConfirmationMismatch`: the counts were not confirmed or changed since the preview - the message is the current confirmation ("[X] roles will be ..."). Nothing changed; preview again and confirm.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /api/admin/v1/identity/roles/bulk-delete:
+    post:
+      tags:
+        - Roles Management
+      summary: Remove Several Roles
+      operationId: adminIdentityRolesBulkDelete
+      description: |
+        Each selected role is removed as the single delete removes it - marked Deleted, its grants removed - all-or-nothing on its own, in its own save (23799, Identity ADR-0080). A system role, a deleted role and another tenant's role are rows of the result and stop nothing. Needs the preview's counts as `confirmedRoleCount` / `confirmedGrantCount`. A removed role can be restored one by one (23797).
+
+        **Permission:** `TNT-ROLES:D`
+
+        **Upstream:** Core.Identity `POST /api/Role/BulkDelete` (15 s - the gateway's ceiling)
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleIds, confirmedRoleCount, confirmedGrantCount]
+              properties:
+                roleIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: 1 to 50 role keys, each once - otherwise 400 and nothing changes.
+                  items:
+                    type: string
+                    format: uuid
+                confirmedRoleCount:
+                  type: integer
+                  minimum: 0
+                  description: '`roleCount` from `bulk-preview`. Required for a remove.'
+                confirmedGrantCount:
+                  type: integer
+                  minimum: 0
+                  description: '`grantCount` from `bulk-preview`. Required for a remove.'
+      responses:
+        '200':
+          description: One row per role, in the order sent.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        type: object
+                        properties:
+                          success:
+                            type: boolean
+                          message:
+                            type: string
+                            description: '"[X] roles were updated. [Y] were not."'
+                          data:
+                            type: object
+                            properties:
+                              action:
+                                type: string
+                              doneCount:
+                                type: integer
+                              noChangeCount:
+                                type: integer
+                              refusedCount:
+                                type: integer
+                              items:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    roleId:
+                                      type: string
+                                      format: uuid
+                                    name:
+                                      type: string
+                                    outcome:
+                                      type: string
+                                      enum: [done, no-change, refused]
+                                    reason:
+                                      type: string
+                                      nullable: true
+                                      enum: [not-found, deleted, system-role, conflict, null]
+                                    message:
+                                      type: string
+                                      nullable: true
+              example:
+                responseData:
+                  success: true
+                  message: 2 roles were updated. 1 were not.
+                  data:
+                    action: remove
+                    doneCount: 2
+                    noChangeCount: 0
+                    refusedCount: 1
+                    items:
+                      - roleId: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                        name: Cashier
+                        outcome: done
+                        reason: null
+                        message: null
+                      - roleId: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                        name: Tenant Administrator
+                        outcome: refused
+                        reason: system-role
+                        message: System roles cannot be switched off or deleted.
+                      - roleId: 16fd2706-8baf-433b-82eb-8c7fada847da
+                        name: Teller
+                        outcome: done
+                        reason: null
+                        message: null
+        '400':
+          description: The selection is empty, over 50, holds an empty key or names a role twice; a confirmed count is negative. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `TNT-ROLES:D`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.'
+        '409':
+          description: '`RoleBulkConfirmationMismatch`: the counts were not confirmed or changed since the preview - the message is the current confirmation ("[X] roles will be ..."). Nothing changed; preview again and confirm.'
           content:
             application/json:
               schema:
@@ -5969,7 +6396,7 @@ paths:
       summary: Search and List Staff in the Caller's Scope
       operationId: adminIdentityStaffList
       description: |
-        Pages the staff accounts inside the caller's scope (the tenant, or the branches they administer) - the route is the user type, so every row is staff; soft-deleted accounts are listed, flagged `isDeleted: true` with `lifecycleState`, `restoreWindowEndsAt`, `isRestorable` and `restoreWindowNotice`. The row has a fixed shape (the same object `GetById` answers): `displayName`, `fullName`, `email` and `phone` with `isEmailVerified` / `isPhoneVerified`, `status` / `statusLabel`, and the lifecycle and registration fields. `phone` is **always masked** (`+2010•••••01`) and `email` and `fullName` are plain - a fixed rule, not a seeded or per-tenant setting; there are no profile values on the row. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`). `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `displayName`, `fullName`, `registeredViaChannelKind` (`eq`, `neq`, `contains`); `email`, `phone`, `registeredViaChannel` (`eq`, `neq`; email and phone match the stored value, not the masked one; several `eq` on one field = any of); `id`, `homeBranchId`, `registeredApplicationChannelId`, `registeredViaApplicationId`, `isActive`, `isDeleted`, `isEmailVerified`, `isPhoneVerified` (`eq`, `neq`); `createdAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`; by the caller's calendar day - `X-Client-Timezone-Offset` in minutes east of UTC, UTC without it - `2026-09-01`; `gte` with `lte` is a range, several `eq` any of those days). Any other field - `userTypeId` (the route is the type; the row still carries it), or any other name such as `nationalId` or `firstName` - is a 400 on `queryOptions.Filters[i].Field` (`Unsupported`). `sort` is `{ field, direction: asc|desc }` (default `displayName`, ties broken by `id`, so paging is stable); these are not sortable: `deletedNotice`, `status`, `statusLabel`, `lifecycleState`, `restoreWindowEndsAt`, `isRestorable`, `restoreWindowNotice`, `fullName`, `email`, `phone`, `userTypeId`, `registeredViaChannel` (sort by `displayName` instead). A `homeBranchId eq` outside the caller's scope is a 400 (audited), and every call is audited (`admin.user.listed`), so debounce search-as-you-type.
+        Pages the staff accounts inside the caller's scope (the tenant, or the branches they administer) - the route is the user type, so every row is staff; soft-deleted accounts are listed, flagged `isDeleted: true` with `lifecycleState`, `restoreWindowEndsAt`, `isRestorable` and `restoreWindowNotice`. The row has a fixed shape (the same object `GetById` answers): `displayName`, `fullName`, `email` and `phone` with `isEmailVerified` / `isPhoneVerified`, `status` / `statusLabel`, and the lifecycle and registration fields. `phone` is **always masked** (`+2010•••••01`) and `email` and `fullName` are plain - a fixed rule, not a seeded or per-tenant setting; there are no profile values on the row. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`). `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `displayName`, `fullName`, `registeredViaChannelKind` (`eq`, `neq`, `contains`); `email`, `phone`, `registeredViaChannel` (`eq`, `neq`; email and phone match the stored value, not the masked one; several `eq` on one field = any of); `id`, `homeBranchId`, `registeredApplicationChannelId`, `registeredViaApplicationId`, `isActive`, `isDeleted`, `isEmailVerified`, `isPhoneVerified` (`eq`, `neq`); `createdAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`; by the caller's calendar day - `X-Client-Timezone-Offset` in minutes east of UTC, UTC without it - `2026-09-01`; `gte` with `lte` is a range, several `eq` any of those days). Any other field - `userTypeId` (the route is the type; the row still carries it), or any other name such as `nationalId` or `firstName` - is a 400 on `queryOptions.filters[i].field` (`Unsupported`). `sort` is `{ field, direction: asc|desc }` (default `displayName`, ties broken by `id`, so paging is stable); these are not sortable: `deletedNotice`, `status`, `statusLabel`, `lifecycleState`, `restoreWindowEndsAt`, `isRestorable`, `restoreWindowNotice`, `fullName`, `email`, `phone`, `userTypeId`, `registeredViaChannel` (sort by `displayName` instead). A `homeBranchId eq` outside the caller's scope is a 400 (audited), and every call is audited (`admin.user.listed`), so debounce search-as-you-type.
 
         **Permission:** `TNT-STAFF:R`
 
@@ -6148,8 +6575,9 @@ paths:
             - A `homeBranchId eq` naming a branch outside the caller's scope - a sibling, another tenant's or a nonexistent one look the same; audited.
             - A filter field the list does not offer (`userTypeId`, or any other name such as `nationalId` or `firstName`; `.Field`, `Unsupported`), or an operator the field does not take (`.Operator`).
             - A filter value that cannot be read for its field (a non-GUID id, a non-boolean flag, a bad date).
-            - `pageSize` outside 1-100.
-            - More than 10 filters.
+            - `pageSize` outside 1-100: `queryOptions.pageSize`, `Range`, "Enter a page size within the supported range."
+            - `pageIndex` below 1: `queryOptions.pageIndex`, `Range`, "Enter a valid page number."
+            - More than 10 filters: `queryOptions.filters`, `Length`, "Use no more than 10 filters."
             - A sort field the list does not offer.
           content:
             application/json:
@@ -6164,7 +6592,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: You can only search within your own administrative scope.
                         page: null
                         errorCode: Unsupported
@@ -6180,7 +6608,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Field
+                      - fieldName: queryOptions.filters[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -6195,7 +6623,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: Enter a valid value for this filter.
                         page: null
                         errorCode: Format
@@ -6210,8 +6638,23 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.PageSize
+                      - fieldName: queryOptions.pageSize
                         validationMessage: Enter a page size within the supported range.
+                        page: null
+                        errorCode: Range
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-10-28T09:15:00Z'
+                ValidationFailed7:
+                  summary: '`pageIndex` below 1.'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: queryOptions.pageIndex
+                        validationMessage: Enter a valid page number.
                         page: null
                         errorCode: Range
                     internalCode: 0
@@ -6225,7 +6668,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters
+                      - fieldName: queryOptions.filters
                         validationMessage: Use no more than 10 filters.
                         page: null
                         errorCode: Length
@@ -6240,7 +6683,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Sort[0].Field
+                      - fieldName: queryOptions.sort[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -6322,7 +6765,7 @@ paths:
         '400':
           description: |
             - `UserExportEmpty`: "There are no users to export." - nothing matches, no file was made.
-            - The list's own 400s (the filter rules of the list, without its page limit).
+            - The list's own filter and sort 400s, without its page limit: more than 10 filters is `queryOptions.filters`, `Length`, "Use no more than 10 filters." The page is ignored, so a page size or page number is never refused.
           content:
             application/json:
               schema:
@@ -6337,6 +6780,314 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
+  /api/admin/v1/identity/invitations:
+    post:
+      tags:
+        - Invitations
+      summary: Create an Invitation
+      operationId: adminIdentityInvitationsCreate
+      description: |
+        Invites one person - by email or by phone, exactly one - to become a user of the caller's own tenant (8175), at tenant level (`branchId: null`) or at a branch the caller administers, with a UserType, the Application they will redeem on (it must serve that UserType for this tenant, and the contact must be one of its sign-in identifiers) and, optionally, roles granted on redemption. Every role must be of the invitation's UserType and held by the caller at the invitation's scope (hold-to-grant); one that is not refuses the whole creation. **Pre-assigning any role also needs `TNT-ROLES:U`** at the invitation's scope, and is refused while role grants are dual-controlled (`admin.role.grant`) - invite without roles, then grant through the held path (Identity ADR-0079 §4a, owner decision I1). **The caller must also administer the invited UserType** where the invitation lands - a code on `TNT-STAFF` for staff, `TNT-CUSTOMERS` for customers (owner decision I4). **Every send is rate-limited** per contact and per inviter (seeded dials `invitation.issuance.*`, owner decision I9). A new invitation for the same target supersedes the pending one (its link dies). The link token is delivered through the Notification service and is never returned; **while no Notification contract exists the stand-in dispatcher withholds it**: Create still succeeds, the invitation stays valid with `deliveryStatus` 1 (not dispatched) and `retry-delivery` stays open (owner decision I8). There is no tenant in the body: a member the request does not have is refused by name.
+
+        **Permission:** `TNT-INVITATIONS:C`
+
+        **Branch-scoped:** the caller's branch scope bounds where the invitation can land.
+
+        **Upstream:** Core.Identity `POST /api/Invitation/Create`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+            examples:
+              staffAtBranch:
+                summary: A staff member invited to one branch, with a role
+                value:
+                  userTypeId: 1
+                  applicationId: cccccccc-0000-0000-0000-000000000001
+                  branchId: 72000000-0000-0000-0000-00000000000a
+                  email: new.clerk@acme.example
+                  roleIds:
+                    - 0d7a6a2e-5f1c-4b0e-9d4f-3a2b1c0d9e8f
+      responses:
+        '200':
+          description: Created - delivered, or withheld while no Notification contract exists (`deliveryStatus` stays 1 and `retry-delivery` stays open); `responseData.id` is the new invitation's key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/CreationResultOfGuid'
+        '400':
+          description: |
+            - `FieldValidationFailed`: no contact or both (`email`, `phone`), an invalid value, a contact that is not one of the Application's sign-in identifiers, `userTypeId` missing, a member the request does not have; a branch outside the caller's scope on `branchId`; an Application not available to the tenant or not serving the UserType; an unknown role or a role of another UserType on `roleIds` - each audited.
+            - `InvitationRolesUnderDualControl`: the invitation pre-assigns roles while every role grant waits for a second approver; nothing created - invite without roles, then grant them.
+            - `TooManyRequests`: the contact's or the inviter's issuance window is spent (`invitation.issuance.*`); nothing created.
+            - `InvitationPolicyUnavailable`: the validity dial, or an issuance-limit dial, resolves for no value on the Application; nothing created.
+            - `InvitationDeliveryUnavailable` / `InvitationContactUndeliverable`: the invitation **was created** (its `id` is in the response) but not delivered - retry with `retry-delivery`. A new invitation for a **different** contact does not replace it: revoke it, then invite the corrected contact.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-INVITATIONS:C`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+            - `RoleGrantBeyondOwnPermissions`: a pre-assigned role carries a permission the caller does not hold at the invitation's scope, or is a system role the caller does not hold. Nothing is created.
+            - `RoleAssignmentsNeedUpdatePermission`: the invitation pre-assigns roles and the caller lacks `TNT-ROLES:U` at its scope. Nothing is created.
+            - `InvitationUserTypeNotAdministered`: the caller holds no code on the invited UserType's administration page where the invitation lands. Nothing is created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: |
+            - `InvitationPendingOutsideScope`: the contact already holds a pending invitation the caller cannot replace - at tenant level or at another branch, or of a user type the caller does not administer there. Nothing is created or closed - ask an administrator who can see it to revoke it. (A pending invitation already past its expiry never blocks: it is closed as expired in the same save.)
+            - `ConcurrencyConflict`: another invitation for the same target was created at the same moment, or the invitation this one supersedes was redeemed or revoked meanwhile; nothing was saved - retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-invitations-create
+
+  /api/admin/v1/identity/invitations/list:
+    post:
+      tags:
+        - Invitations
+      summary: List Pending Invitations in the Caller's Scope
+      operationId: adminIdentityInvitationsList
+      description: |
+        Pages the pending, unexpired invitations inside the caller's scope (8178): a tenant administrator sees the tenant's, a branch administrator only their branches', and **only of the UserTypes the caller administers** there (owner decision I4). **Newest first (`createdAt` descending) when no sort is named.** A `branchId` filter outside the caller's branches is refused (below) and audited (`admin.invitation.list-refused`). The body is the SDK `QueryOptions` (`pageIndex` from 1, `pageSize`, `filters`, `sort`), as the Roles list. Filterable: `id`, `branchId`, `applicationId`, `contactKind`, `deliveryStatus`, `expiresAt`, `invitedByUserId`, `createdAt`. Sortable: `branchId`, `contactKind`, `deliveryStatus`, `expiresAt`, `createdAt`, `roleCount`. `userTypeId` is on the row but neither filterable nor sortable (a 400, `Unsupported`). The contact is never filterable (personal data). `contact` is shown **in full** (owner decision I16) and never goes in the audit trail; the token never appears. Times are in the caller's offset (`X-Client-Timezone-Offset`). `contactKind`: 1 phone, 2 email. `deliveryStatus`: 1 not dispatched, 2 delivered, 3 failed.
+
+        **Permission:** `TNT-INVITATIONS:R`
+
+        **Branch-scoped:** the caller's branch scope bounds what is read.
+
+        **Upstream:** Core.Identity `POST /api/Invitation/ListPending`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryOptions'
+            examples:
+              firstPage:
+                summary: Everything pending in scope, soonest to expire first
+                value:
+                  pageIndex: 1
+                  pageSize: 20
+                  filters: []
+                  sort:
+                    - field: expiresAt
+                      direction: asc
+              failedDelivery:
+                summary: The ones whose delivery failed
+                value:
+                  pageIndex: 1
+                  pageSize: 20
+                  filters:
+                    - field: deliveryStatus
+                      operator: eq
+                      value: '3'
+                  sort: []
+      responses:
+        '200':
+          description: A page of pending invitations (`PagedList<InvitationResponse>`).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/PagedListOfInvitationResponse'
+        '400':
+          description: |
+            - `FieldValidationFailed`: an unsupported filter or sort field, or a page outside the bounds.
+            - `FieldValidationFailed` on `queryOptions.filters[i].value`: a `branchId` filter outside the caller's tenant and branches - *"You can only view invitations within your own tenant and branch."* (8178 BR-02); audited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-INVITATIONS:R`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-invitations-list
+
+  /api/admin/v1/identity/invitations/{id}/retry-delivery:
+    post:
+      tags:
+        - Invitations
+      summary: Retry Delivering an Invitation
+      operationId: adminIdentityInvitationsRetryDelivery
+      description: |
+        Re-sends a pending invitation whose delivery **failed** or was **withheld** (8176 Scenario 4; owner decision I8), under a new token: the old link stops working. The new token is saved before its link is sent, so a lost race answers `ConcurrencyConflict` before anything leaves. Once an invitation was delivered it is never resent (8176 BR-08) - create a new one instead, which supersedes it. Spends one of the contact's and the inviter's sends (`invitation.issuance.*`). No body.
+
+        **Permission:** `TNT-INVITATIONS:C`
+
+        **Branch-scoped:** an invitation outside the caller's scope answers `404`.
+
+        **Upstream:** Core.Identity `POST /api/Invitation/RetryDelivery/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The invitation.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: Delivered under a new token - or withheld again while no Notification contract exists (retry stays open).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResult'
+        '400':
+          description: |
+            - `InvitationDeliveryUnavailable` / `InvitationContactUndeliverable`: still not delivered; the invitation stays pending and undelivered.
+            - `TooManyRequests`: the contact's or the inviter's issuance window is spent; nothing sent.
+            - `InvitationPolicyUnavailable`: an issuance-limit dial resolves for no value; nothing sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-INVITATIONS:C`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: '`NotFound`: the invitation does not exist, is outside the caller''s scope, or is of a UserType the caller does not administer - the API does not say which. An attempt on a real invitation is audited (`admin.invitation.retry-refused`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: |
+            - `InvitationNotPending`: redeemed, revoked, superseded or expired.
+            - `InvitationResendNotOffered`: it was already delivered; create a new invitation instead.
+            - `ConcurrencyConflict`: another write changed it meanwhile; nothing was sent - reload and retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-invitations-retry-delivery
+
+  /api/admin/v1/identity/invitations/{id}/revoke:
+    post:
+      tags:
+        - Invitations
+      summary: Revoke a Pending Invitation
+      operationId: adminIdentityInvitationsRevoke
+      description: |
+        Closes a pending invitation (8178); its link answers `InvitationLinkNoLongerValid` from then on. Audited (`admin.invitation.revoked`). No body.
+
+        **Permission:** `TNT-INVITATIONS:D`
+
+        **Branch-scoped:** an invitation outside the caller's scope answers `404`.
+
+        **Upstream:** Core.Identity `POST /api/Invitation/Revoke/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The invitation.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResult'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-INVITATIONS:D`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: '`NotFound`: the invitation does not exist, is outside the caller''s scope, or is of a UserType the caller does not administer - the API does not say which. An attempt on a real invitation is audited (`admin.invitation.revoke-refused`, with its reason and UserType).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: |
+            - `InvitationNotPending`: already redeemed, superseded, expired or revoked - including a redemption that won the race.
+            - `ConcurrencyConflict`: another write changed it meanwhile; reload and retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-invitations-revoke
+
   /api/admin/v1/identity/staff:
     post:
       tags:
@@ -7876,7 +8627,7 @@ paths:
       summary: Search and List Customers in the Caller's Scope
       operationId: adminIdentityCustomersList
       description: |
-        Pages the customer accounts inside the caller's scope (the tenant, or the branches they administer) - the route is the user type, so every row is a customer; soft-deleted accounts are listed, flagged `isDeleted: true` with `lifecycleState`, `restoreWindowEndsAt`, `isRestorable` and `restoreWindowNotice`. The row has a fixed shape (the same object `GetById` answers): `displayName`, `fullName`, `email` and `phone` with `isEmailVerified` / `isPhoneVerified`, `status` / `statusLabel`, and the lifecycle and registration fields. `phone` is **always masked** (`+2010•••••01`) and `email` and `fullName` are plain - a fixed rule, not a seeded or per-tenant setting; there are no profile values on the row. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`). `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `displayName`, `fullName`, `registeredViaChannelKind` (`eq`, `neq`, `contains`); `email`, `phone`, `registeredViaChannel` (`eq`, `neq`; email and phone match the stored value, not the masked one; several `eq` on one field = any of); `id`, `homeBranchId`, `registeredApplicationChannelId`, `registeredViaApplicationId`, `isActive`, `isDeleted`, `isEmailVerified`, `isPhoneVerified` (`eq`, `neq`); `createdAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`; by the caller's calendar day - `X-Client-Timezone-Offset` in minutes east of UTC, UTC without it - `2026-09-01`; `gte` with `lte` is a range, several `eq` any of those days). Any other field - `userTypeId` (the route is the type; the row still carries it), or any other name such as `nationalId` or `firstName` - is a 400 on `queryOptions.Filters[i].Field` (`Unsupported`). `sort` is `{ field, direction: asc|desc }` (default `displayName`, ties broken by `id`, so paging is stable); these are not sortable: `deletedNotice`, `status`, `statusLabel`, `lifecycleState`, `restoreWindowEndsAt`, `isRestorable`, `restoreWindowNotice`, `fullName`, `email`, `phone`, `userTypeId`, `registeredViaChannel` (sort by `displayName` instead). A `homeBranchId eq` outside the caller's scope is a 400 (audited), and every call is audited (`admin.user.listed`), so debounce search-as-you-type.
+        Pages the customer accounts inside the caller's scope (the tenant, or the branches they administer) - the route is the user type, so every row is a customer; soft-deleted accounts are listed, flagged `isDeleted: true` with `lifecycleState`, `restoreWindowEndsAt`, `isRestorable` and `restoreWindowNotice`. The row has a fixed shape (the same object `GetById` answers): `displayName`, `fullName`, `email` and `phone` with `isEmailVerified` / `isPhoneVerified`, `status` / `statusLabel`, and the lifecycle and registration fields. `phone` is **always masked** (`+2010•••••01`) and `email` and `fullName` are plain - a fixed rule, not a seeded or per-tenant setting; there are no profile values on the row. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`). `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `displayName`, `fullName`, `registeredViaChannelKind` (`eq`, `neq`, `contains`); `email`, `phone`, `registeredViaChannel` (`eq`, `neq`; email and phone match the stored value, not the masked one; several `eq` on one field = any of); `id`, `homeBranchId`, `registeredApplicationChannelId`, `registeredViaApplicationId`, `isActive`, `isDeleted`, `isEmailVerified`, `isPhoneVerified` (`eq`, `neq`); `createdAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`; by the caller's calendar day - `X-Client-Timezone-Offset` in minutes east of UTC, UTC without it - `2026-09-01`; `gte` with `lte` is a range, several `eq` any of those days). Any other field - `userTypeId` (the route is the type; the row still carries it), or any other name such as `nationalId` or `firstName` - is a 400 on `queryOptions.filters[i].field` (`Unsupported`). `sort` is `{ field, direction: asc|desc }` (default `displayName`, ties broken by `id`, so paging is stable); these are not sortable: `deletedNotice`, `status`, `statusLabel`, `lifecycleState`, `restoreWindowEndsAt`, `isRestorable`, `restoreWindowNotice`, `fullName`, `email`, `phone`, `userTypeId`, `registeredViaChannel` (sort by `displayName` instead). A `homeBranchId eq` outside the caller's scope is a 400 (audited), and every call is audited (`admin.user.listed`), so debounce search-as-you-type.
 
         **Permission:** `TNT-CUSTOMERS:R`
 
@@ -8081,8 +8832,9 @@ paths:
             - A `homeBranchId eq` naming a branch outside the caller's scope - a sibling, another tenant's or a nonexistent one look the same; audited.
             - A filter field the list does not offer (`userTypeId`, or any other name such as `nationalId` or `firstName`; `.Field`, `Unsupported`), or an operator the field does not take (`.Operator`).
             - A filter value that cannot be read for its field (a non-GUID id, a non-boolean flag, a bad date).
-            - `pageSize` outside 1-100.
-            - More than 10 filters.
+            - `pageSize` outside 1-100: `queryOptions.pageSize`, `Range`, "Enter a page size within the supported range."
+            - `pageIndex` below 1: `queryOptions.pageIndex`, `Range`, "Enter a valid page number."
+            - More than 10 filters: `queryOptions.filters`, `Length`, "Use no more than 10 filters."
             - A sort field the list does not offer.
           content:
             application/json:
@@ -8097,7 +8849,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: You can only search within your own administrative scope.
                         page: null
                         errorCode: Unsupported
@@ -8113,7 +8865,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Field
+                      - fieldName: queryOptions.filters[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -8128,7 +8880,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: Enter a valid value for this filter.
                         page: null
                         errorCode: Format
@@ -8143,8 +8895,23 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.PageSize
+                      - fieldName: queryOptions.pageSize
                         validationMessage: Enter a page size within the supported range.
+                        page: null
+                        errorCode: Range
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-10-28T09:15:00Z'
+                ValidationFailed7:
+                  summary: '`pageIndex` below 1.'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: queryOptions.pageIndex
+                        validationMessage: Enter a valid page number.
                         page: null
                         errorCode: Range
                     internalCode: 0
@@ -8158,7 +8925,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters
+                      - fieldName: queryOptions.filters
                         validationMessage: Use no more than 10 filters.
                         page: null
                         errorCode: Length
@@ -8173,7 +8940,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Sort[0].Field
+                      - fieldName: queryOptions.sort[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -8255,7 +9022,7 @@ paths:
         '400':
           description: |
             - `UserExportEmpty`: "There are no users to export." - nothing matches, no file was made.
-            - The list's own 400s (the filter rules of the list, without its page limit).
+            - The list's own filter and sort 400s, without its page limit: more than 10 filters is `queryOptions.filters`, `Length`, "Use no more than 10 filters." The page is ignored, so a page size or page number is never refused.
           content:
             application/json:
               schema:
@@ -10211,7 +10978,7 @@ paths:
                 hasValidationErrors: false
                 timestamp: '2026-11-05T09:00:00Z'
         '400':
-          description: A value outside the dial's shape (`RuleViolated`), or a step-up condition the Application does not declare (`StepUpConditionNotDeclared`).
+          description: A value outside the dial's shape (`RuleViolated`), a step-up condition the Application does not declare (`StepUpConditionNotDeclared`), or a missing, null, empty or blank `value` (a validation 400 with `fieldName` `value`, `errorCode` `Required`, "This field is required."). A body member other than the four - `branchId` included - is a validation 400 naming it (`errorCode` `Unsupported`) and nothing is set - a dial is the store's, its branches inherit it (bug 25193).
           content:
             application/json:
               schema:
@@ -10231,6 +10998,36 @@ paths:
                     internalCode: 0
                     isSuccess: false
                     hasValidationErrors: false
+                    timestamp: '2026-11-05T09:00:00Z'
+                unknownMember:
+                  summary: '`branchId`, or any other member the request does not have (bug 25193)'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: branchId
+                        validationMessage: '''branchId'' is not part of setting a policy value. A value applies to the whole store, and its branches inherit it.'
+                        page: null
+                        errorCode: Unsupported
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-11-29T09:00:00Z'
+                valueRequired:
+                  summary: '`value` missing, null, empty or blank'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: value
+                        validationMessage: This field is required.
+                        page: null
+                        errorCode: Required
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
                     timestamp: '2026-11-05T09:00:00Z'
                 outsideRange:
                   summary: A value the dial does not allow
@@ -10490,9 +11287,11 @@ paths:
       parameters:
         - name: tenantId
           in: query
+          description: 'Decimal digits only - no plus sign, no leading zero: `+1`, `01`, `0x1` are a 400 `tenantId` / `Format`, a negative a 400 `Range` (bug 25192).'
           schema:
             type: integer
             format: int32
+            minimum: 0
         - name: searchTerm
           in: query
           schema:
@@ -10599,7 +11398,7 @@ paths:
       summary: Search and List the Audit Trail
       operationId: adminIdentityAuditList
       description: |
-        Pages the audit trail of one tenant: who did what, to whom, on which Application, when, and whether it succeeded. A normal administrator reads their own tenant; the super administrator may name another with a `tenantId` filter. `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `tenantId` (`eq`, at most once; another tenant's trail is for the super administrator only, anyone else is a 400 on `queryOptions.Filters[i].Value`: "You can only view audit entries for your own tenant."); `actorId`, `subjectUserId`, `actedAsUserId`, `applicationId`, `correlationId`, `targetId` (`eq`, `neq`); `eventClass` (`eq`, `neq`); `eventCode` (`eq`, several = any of); `occurredAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`); `succeeded` (`eq`, `neq`). `sort` is `occurredAt` only (`asc` or `desc`); the default is newest first. The trail is tenant-wide only: a branch grant does not open it. Every read is itself audited, and when that record cannot be written the read is refused (400 `AuditTrailReadNotRecorded`) rather than answered unrecorded. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`).
+        Pages the audit trail of one tenant: who did what, to whom, on which Application, when, and whether it succeeded. A normal administrator reads their own tenant; the super administrator may name another with a `tenantId` filter. `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `tenantId` (`eq`, at most once; another tenant's trail is for the super administrator only, anyone else is a 400 on `queryOptions.filters[i].value`: "You can only view audit entries for your own tenant."); `actorId`, `subjectUserId`, `actedAsUserId`, `applicationId`, `correlationId`, `targetId` (`eq`, `neq`); `eventClass` (`eq`, `neq`); `eventCode` (`eq`, several = any of); `occurredAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`); `succeeded` (`eq`, `neq`). `sort` is `occurredAt` only (`asc` or `desc`); the default is newest first. The trail is tenant-wide only: a branch grant does not open it. Every read is itself audited, and when that record cannot be written the read is refused (400 `AuditTrailReadNotRecorded`) rather than answered unrecorded. The body is `queryOptions` only: `pageIndex` from 1, `pageSize` 1-100 (the SDK paged list comes back: `pageIndex`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `items`).
 
         **Permission:** `TNT-AUDIT:R`, `ADM-AUDIT:R` (any one)
 
@@ -10713,7 +11512,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: You can only view audit entries for your own tenant.
                         page: null
                         errorCode: Unsupported
@@ -10728,7 +11527,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.PageSize
+                      - fieldName: queryOptions.pageSize
                         validationMessage: Enter a page size within the supported range.
                         page: null
                         errorCode: Range
@@ -10743,7 +11542,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Field
+                      - fieldName: queryOptions.filters[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -10785,7 +11584,7 @@ paths:
       summary: Export the Audit Trail as a File
       operationId: adminIdentityAuditExport
       description: |
-        Exports the entries the same query would list, as one file: `format` is `csv` or `json`. The file comes back in the answer, base64-encoded in `content`, with its `fileName`, `contentType` and `rowCount`. An export is refused when it would hold more than 50000 entries (400 `AuditExportTooLarge`): narrow the filters. The body is `{ queryOptions, format }`; `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `tenantId` (`eq`, at most once; another tenant's trail is for the super administrator only, anyone else is a 400 on `queryOptions.Filters[i].Value`: "You can only view audit entries for your own tenant."); `actorId`, `subjectUserId`, `actedAsUserId`, `applicationId`, `correlationId`, `targetId` (`eq`, `neq`); `eventClass` (`eq`, `neq`); `eventCode` (`eq`, several = any of); `occurredAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`); `succeeded` (`eq`, `neq`). `sort` is `occurredAt` only (`asc` or `desc`); the default is newest first. The trail is tenant-wide only: a branch grant does not open it. Every read is itself audited, and when that record cannot be written the read is refused (400 `AuditTrailReadNotRecorded`) rather than answered unrecorded.
+        Exports the entries the same query would list, as one file: `format` is `csv` or `json`. The file comes back in the answer, base64-encoded in `content`, with its `fileName`, `contentType` and `rowCount`. An export is refused when it would hold more than 50000 entries (400 `AuditExportTooLarge`): narrow the filters. The body is `{ queryOptions, format }`; `filters` (max 10) are `{ field, operator, value }`; the filterable fields and their operators are: `tenantId` (`eq`, at most once; another tenant's trail is for the super administrator only, anyone else is a 400 on `queryOptions.filters[i].value`: "You can only view audit entries for your own tenant."); `actorId`, `subjectUserId`, `actedAsUserId`, `applicationId`, `correlationId`, `targetId` (`eq`, `neq`); `eventClass` (`eq`, `neq`); `eventCode` (`eq`, several = any of); `occurredAt` (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`); `succeeded` (`eq`, `neq`). `sort` is `occurredAt` only (`asc` or `desc`); the default is newest first. The trail is tenant-wide only: a branch grant does not open it. Every read is itself audited, and when that record cannot be written the read is refused (400 `AuditTrailReadNotRecorded`) rather than answered unrecorded.
 
         **Permission:** `TNT-AUDIT:R`, `ADM-AUDIT:R` (any one)
 
@@ -10884,7 +11683,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Value
+                      - fieldName: queryOptions.filters[0].value
                         validationMessage: You can only view audit entries for your own tenant.
                         page: null
                         errorCode: Unsupported
@@ -10899,7 +11698,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.PageSize
+                      - fieldName: queryOptions.pageSize
                         validationMessage: Enter a page size within the supported range.
                         page: null
                         errorCode: Range
@@ -10914,7 +11713,7 @@ paths:
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: queryOptions.Filters[0].Field
+                      - fieldName: queryOptions.filters[0].field
                         validationMessage: This list does not support that filter or sort.
                         page: null
                         errorCode: Unsupported
@@ -11103,7 +11902,7 @@ paths:
                 hasValidationErrors: false
                 timestamp: '2026-11-20T09:15:00Z'
         '400':
-          description: 'Validation: a filter or sort field or operator the queue does not offer, `state` named more than once, or `pageSize` outside 1-100. `fieldName` is `Filters[i].Field` / `Filters[i].Operator` / `PageSize`, `errorCode` `Unsupported` or `Range`.'
+          description: 'Validation: a filter or sort field or operator the queue does not offer, `state` named more than once, or `pageSize` outside 1-100. `fieldName` is `queryOptions.filters[i].field` / `queryOptions.filters[i].operator` / `queryOptions.pageSize`, `errorCode` `Unsupported` or `Range`.'
           content:
             application/json:
               schema:
@@ -11113,7 +11912,7 @@ paths:
                 responseCode: 400
                 responseMessage: Validation Errors
                 validationList:
-                  - fieldName: Filters[0].Field
+                  - fieldName: queryOptions.filters[0].field
                     validationMessage: This list does not support that filter or sort.
                     page: null
                     errorCode: Unsupported
@@ -12182,6 +12981,8 @@ paths:
                   isPhoneVerified: true
                   effectiveLanguage: en
                   version: AAAAAAAAB9E=
+                  identityVerified: false
+                  identityVerificationIsLive: null
                 responseCode: 200
                 responseMessage: Success
                 validationList: null
@@ -12709,6 +13510,7 @@ paths:
         **Upstream:** Core.Identity `POST /api/ContactChange/StartCurrent`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -12723,6 +13525,11 @@ paths:
       responses:
         '200':
           description: Code sent to the current contact.
+          headers:
+            X-Development-Otp-Code:
+              description: 'Development environments only: the code that was sent.'
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -12731,9 +13538,10 @@ paths:
                   - type: object
                     properties:
                       responseData:
-                        $ref: '#/components/schemas/OperationResult'
+                        $ref: '#/components/schemas/OtpStartResponse'
               example:
                 responseData:
+                  data: null
                   success: true
                   message: We sent a verification code to your current email address.
                   category: 0
@@ -12750,7 +13558,7 @@ paths:
             - `ContactChangeNotOffered` - this Application does not offer self-service change of this contact kind (its seed restricts `selfServiceContactChange`, ADR-0069). Checked first: nothing sent, no code spent, nothing changed. Permanent for the Application - hide the action, never retry.
             - `kind` missing or not phone/email.
             - The account holds no contact of this kind.
-            - Resend cooldown not elapsed; the wait is stated in the message only.
+            - `OtpCooldown` / `OtpDailyLimit`: the resend cooldown or the daily limit; `data.retryAfterSeconds` carries the wait - run a countdown on it (bug 25195). `TooManyRequests` gives no wait.
             - Daily cap of codes reached.
             - Hourly issuance windows refused.
             - The code could not be handed to delivery; nothing begun/changed.
@@ -12779,6 +13587,7 @@ paths:
                   summary: This Application does not offer self-service change of this contact kind; checked first, permanent.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Your phone number cannot be changed in this app.
                       category: 1
@@ -12794,6 +13603,7 @@ paths:
                   summary: The account holds no contact of this kind.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: There is no email address on your account to change.
                       category: 1
@@ -12806,9 +13616,11 @@ paths:
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:00Z'
                 OtpCooldown:
-                  summary: Resend cooldown not elapsed; the wait is stated in the message only.
+                  summary: Resend cooldown not elapsed; `data.retryAfterSeconds` carries the wait (bug 25195).
                   value:
                     responseData:
+                      data:
+                        retryAfterSeconds: 42
                       success: false
                       message: Please wait 42 seconds before requesting a new code.
                       category: 1
@@ -12824,6 +13636,8 @@ paths:
                   summary: Daily cap of codes reached.
                   value:
                     responseData:
+                      data:
+                        retryAfterSeconds: 32400
                       success: false
                       message: You have reached the maximum verification requests for today. Please try again in 9 hours.
                       category: 1
@@ -12839,6 +13653,7 @@ paths:
                   summary: Hourly issuance windows refused.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Too many requests. Please try again later.
                       category: 1
@@ -12854,6 +13669,7 @@ paths:
                   summary: The code could not be handed to delivery; nothing begun/changed.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: We could not send your verification code right now. Please try again.
                       category: 1
@@ -12869,12 +13685,13 @@ paths:
                   summary: Limits could not be resolved or issuance refused (fails closed).
                   value:
                     responseData:
+                      data: null
                       success: false
-                      message: This sign-in method is not available.
+                      message: This sign-in method is not available for this application.
                       category: 1
                       code: MethodNotAvailable
                     responseCode: 400
-                    responseMessage: This sign-in method is not available.
+                    responseMessage: This sign-in method is not available for this application.
                     validationList: null
                     internalCode: 0
                     isSuccess: false
@@ -12920,11 +13737,12 @@ paths:
       description: |
         Proves the current phone/email for the change in progress. The account is the session's own - no user id or tenant in the request. Needs a session whose token carries the `account` scope (`[RequiresOwnAccount]`, ADR-0050), no permission code.
 
-        **Access:** the signed-in operator's own account. Step 2 of 4. Opens the next step for one new value for as long as a code lives (`otp.validity-minutes`). *Once Identity PR 2273 lands:* the opening lasts `contact-change.current-proof.minutes` (default 15, never shorter than the code's own lifetime), counted from this call and never extended.
+        **Access:** the signed-in operator's own account. Step 2 of 4. Opens the next step for one new value for as long as a code lives (`otp.validity-minutes`). The opening lasts `contact-change.current-proof.minutes` (default 15, never shorter than the code's own lifetime), counted from this call and never extended.
 
         **Upstream:** Core.Identity `POST /api/ContactChange/VerifyCurrent`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -13105,11 +13923,12 @@ paths:
       description: |
         Sends a code to the new phone (E.164, e.g. `+201000000100`) or email. The account is the session's own - no user id or tenant in the request. Needs a session whose token carries the `account` scope (`[RequiresOwnAccount]`, ADR-0050), no permission code. A value another account holds is refused with the same `ContactUnavailable` as any unusable value - do not try to tell them apart. A refused delivery leaves the current-contact verification unspent.
 
-        **Access:** the signed-in operator's own account. Step 3 of 4. Requires a successful VerifyCurrent for the same kind, still open (else ContactCurrentNotVerified). *Once Identity PR 2273 lands:* calling Start again with the **same** `newValue` while that opening lasts sends a fresh code to the new destination (same cooldown and caps) without proving the current contact again, and the new code replaces the previous one; a different value is ContactCurrentNotVerified.
+        **Access:** the signed-in operator's own account. Step 3 of 4. Requires a successful VerifyCurrent for the same kind, still open (else ContactCurrentNotVerified). Calling `start` again with the **same** `newValue` inside the opened step resends the code to the new destination (the same cooldown and caps apply) without proving the current contact again; only the latest code completes (an earlier one answers `OtpIncorrect`), and a different value answers `ContactCurrentNotVerified`.
 
         **Upstream:** Core.Identity `POST /api/ContactChange/Start`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -13125,6 +13944,11 @@ paths:
       responses:
         '200':
           description: Code sent to the new contact.
+          headers:
+            X-Development-Otp-Code:
+              description: 'Development environments only: the code that was sent.'
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -13133,9 +13957,10 @@ paths:
                   - type: object
                     properties:
                       responseData:
-                        $ref: '#/components/schemas/OperationResult'
+                        $ref: '#/components/schemas/OtpStartResponse'
               example:
                 responseData:
+                  data: null
                   success: true
                   message: We sent a verification code to your new email address.
                   category: 0
@@ -13155,7 +13980,7 @@ paths:
             - Not a valid phone/email.
             - The value is already on the account.
             - Uniform: the value cannot be used (includes held by another account).
-            - Resend cooldown not elapsed; the wait is stated in the message only.
+            - `OtpCooldown` / `OtpDailyLimit`: the resend cooldown or the daily limit; `data.retryAfterSeconds` carries the wait - run a countdown on it (bug 25195). `TooManyRequests` gives no wait.
             - Daily cap of codes reached.
             - Hourly issuance windows refused.
             - The code could not be handed to delivery; nothing begun/changed.
@@ -13184,6 +14009,7 @@ paths:
                   summary: This Application does not offer self-service change of this contact kind; checked first, permanent.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Your phone number cannot be changed in this app.
                       category: 1
@@ -13199,6 +14025,7 @@ paths:
                   summary: VerifyCurrent first, or its opening lapsed or was spent.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Verify your current email address first.
                       category: 1
@@ -13214,6 +14041,7 @@ paths:
                   summary: Not a valid phone/email.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Enter a valid email address.
                       category: 1
@@ -13229,6 +14057,7 @@ paths:
                   summary: The value is already on the account.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: The new email address is the same as the one already on your account.
                       category: 1
@@ -13244,6 +14073,7 @@ paths:
                   summary: 'Uniform: the value cannot be used (includes held by another account).'
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: We could not use that contact. Please try a different one.
                       category: 1
@@ -13256,9 +14086,11 @@ paths:
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:00Z'
                 OtpCooldown:
-                  summary: Resend cooldown not elapsed; the wait is stated in the message only.
+                  summary: Resend cooldown not elapsed; `data.retryAfterSeconds` carries the wait (bug 25195).
                   value:
                     responseData:
+                      data:
+                        retryAfterSeconds: 42
                       success: false
                       message: Please wait 42 seconds before requesting a new code.
                       category: 1
@@ -13274,6 +14106,8 @@ paths:
                   summary: Daily cap of codes reached.
                   value:
                     responseData:
+                      data:
+                        retryAfterSeconds: 32400
                       success: false
                       message: You have reached the maximum verification requests for today. Please try again in 9 hours.
                       category: 1
@@ -13289,6 +14123,7 @@ paths:
                   summary: Hourly issuance windows refused.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Too many requests. Please try again later.
                       category: 1
@@ -13304,6 +14139,7 @@ paths:
                   summary: The code could not be handed to delivery; nothing begun/changed.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: We could not send your verification code right now. Please try again.
                       category: 1
@@ -13319,12 +14155,13 @@ paths:
                   summary: Limits could not be resolved or issuance refused (fails closed).
                   value:
                     responseData:
+                      data: null
                       success: false
-                      message: This sign-in method is not available.
+                      message: This sign-in method is not available for this application.
                       category: 1
                       code: MethodNotAvailable
                     responseCode: 400
-                    responseMessage: This sign-in method is not available.
+                    responseMessage: This sign-in method is not available for this application.
                     validationList: null
                     internalCode: 0
                     isSuccess: false
@@ -13370,11 +14207,12 @@ paths:
       description: |
         Applies the change on a correct code; the new value is stored already verified and both old and new destinations are notified. The account is the session's own - no user id or tenant in the request. Needs a session whose token carries the `account` scope (`[RequiresOwnAccount]`, ADR-0050), no permission code. A 200 with *"Your contact details were updated, but we could not send you the confirmation message."* is still a success. Already-issued access tokens keep working until expiry; other sessions can no longer refresh. Re-read `GET /api/admin/v1/identity/my-profile`.
 
-        **Access:** the signed-in operator's own account. Step 4 of 4. When the contact is a sign-in identifier, the gateway adds `idTokenHint` from the console session (do not send it) so the performing session is kept while every other session ends; without it the change is refused (PerformingSessionNotIdentified) and the code is not spent. *Once Identity PR 2273 lands:* after a resent Start only the latest code completes; an earlier one is refused as a wrong code (`OtpIncorrect`).
+        **Access:** the signed-in operator's own account. Step 4 of 4. When the contact is a sign-in identifier, the gateway adds `idTokenHint` from the console session (do not send it) so the performing session is kept while every other session ends; without it the change is refused (PerformingSessionNotIdentified) and the code is not spent. If the body carries a non-blank `idTokenHint`, the gateway forwards it unchanged and Identity validates it: it must be an ID token Identity issued to you, naming one of your live sessions. Otherwise an email change is refused with 400 `PerformingSessionNotIdentified` and nothing changes. A console holds no ID token, so do not send one. After a resend of the code by `start`, only the latest code completes; an earlier one is refused as a wrong code (`OtpIncorrect`).
 
         **Upstream:** Core.Identity `POST /api/ContactChange/Verify`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -13745,6 +14583,7 @@ paths:
         **Upstream:** Core.Identity `POST /api/Account/StartDeletion`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -13762,6 +14601,11 @@ paths:
       responses:
         '200':
           description: Code sent.
+          headers:
+            X-Development-Otp-Code:
+              description: 'Development environments only: the code that was sent.'
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -13770,9 +14614,10 @@ paths:
                   - type: object
                     properties:
                       responseData:
-                        $ref: '#/components/schemas/OperationResult'
+                        $ref: '#/components/schemas/OtpStartResponse'
               example:
                 responseData:
+                  data: null
                   success: true
                   message: We sent a security code to your phone number.
                   category: 0
@@ -13789,7 +14634,9 @@ paths:
             - `channel` not phone/email, or left out while several contacts are eligible (validation 400 naming `channel`).
             - `channel` not phone/email (handler check), or a contact the Application's OTP sign-in does not deliver to.
             - The named contact, or every contact the Application's OTP sign-in delivers to, is unverified; offer the password where the Application has one.
-            - OTP issuance windows refused (no retryAfterSeconds).
+            - `OtpCooldown` / `OtpDailyLimit`: the resend cooldown or the daily limit; `data.retryAfterSeconds` carries the wait - run a countdown on it (bug 25193).
+            - `TooManyRequests`: another issuance window (this contact or this network address); no wait is given.
+            - `RuleViolated`: the last active holder of a system role; `AccountDeletionUnavailable`: the platform super administrator. Both refused before any code is sent, and again at Delete (bug 25193).
             - Delivery down; nothing begun.
             - The Application offers no OTP sign-in method (`AccountDeletionCodeNotOffered`; offer the password, never a retry).
             - OTP limits unresolved or issuance refused (`MethodNotAvailable`; retry later).
@@ -13832,6 +14679,7 @@ paths:
                   summary: '`channel` not phone/email (handler check); a `channel` the Application does not send codes to answers the same code with "Your security code can only be sent to your phone number."'
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Choose your phone or your email.
                       category: 1
@@ -13847,6 +14695,7 @@ paths:
                   summary: The named contact, or every eligible one, is unverified; offer the password where the Application has one.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: Complete a fresh security check before deleting your account.
                       category: 1
@@ -13858,10 +14707,77 @@ paths:
                     isSuccess: false
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:00Z'
-                TooManyRequests:
-                  summary: OTP issuance windows refused (no retryAfterSeconds).
+                OtpCooldown:
+                  summary: 'Resend cooldown not elapsed; `data.retryAfterSeconds` carries the wait (bug 25193).'
                   value:
                     responseData:
+                      data:
+                        retryAfterSeconds: 42
+                      success: false
+                      message: Please wait 42 seconds before requesting a new code.
+                      category: 1
+                      code: OtpCooldown
+                    responseCode: 400
+                    responseMessage: Please wait 42 seconds before requesting a new code.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-11-29T09:00:00Z'
+                OtpDailyLimit:
+                  summary: 'The day''s codes for this account are spent; `data.retryAfterSeconds` carries the wait (bug 25193).'
+                  value:
+                    responseData:
+                      data:
+                        retryAfterSeconds: 32400
+                      success: false
+                      message: You have reached the maximum verification requests for today. Please try again in 9 hours.
+                      category: 1
+                      code: OtpDailyLimit
+                    responseCode: 400
+                    responseMessage: You have reached the maximum verification requests for today. Please try again in 9 hours.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-11-29T09:00:00Z'
+                LastSystemRoleHolder:
+                  summary: 'The last active holder of a system role; refused before a code is sent (bug 25193, 8151 BR-04).'
+                  value:
+                    responseData:
+                      data: null
+                      success: false
+                      message: 'Your account is the last active holder of the system role ''Tenant Administrator''. Grant the role to another user before deleting your account.'
+                      category: 1
+                      code: RuleViolated
+                    responseCode: 400
+                    responseMessage: 'Your account is the last active holder of the system role ''Tenant Administrator''. Grant the role to another user before deleting your account.'
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-11-29T09:00:00Z'
+                PlatformSuperAdministrator:
+                  summary: 'The platform super administrator can never delete their own account; refused before a code is sent (bug 25193).'
+                  value:
+                    responseData:
+                      data: null
+                      success: false
+                      message: The platform super administrator cannot be deleted.
+                      category: 1
+                      code: AccountDeletionUnavailable
+                    responseCode: 400
+                    responseMessage: The platform super administrator cannot be deleted.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-11-29T09:00:00Z'
+                TooManyRequests:
+                  summary: OTP issuance windows refused (no wait is given).
+                  value:
+                    responseData:
+                      data: null
                       success: false
                       message: Too many requests. Please try again later.
                       category: 1
@@ -13877,6 +14793,7 @@ paths:
                   summary: Delivery down; nothing begun.
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: We could not send your verification code right now. Please try again.
                       category: 1
@@ -13892,12 +14809,13 @@ paths:
                   summary: Limits unresolved or issuance refused; retry later.
                   value:
                     responseData:
+                      data: null
                       success: false
-                      message: This sign-in method is not available.
+                      message: This sign-in method is not available for this application.
                       category: 1
                       code: MethodNotAvailable
                     responseCode: 400
-                    responseMessage: This sign-in method is not available.
+                    responseMessage: This sign-in method is not available for this application.
                     validationList: null
                     internalCode: 0
                     isSuccess: false
@@ -13907,6 +14825,7 @@ paths:
                   summary: 'The Application offers no OTP sign-in method, so no code is sent to any contact (task 15794); offer `Delete { password }`. Permanent for this Application.'
                   value:
                     responseData:
+                      data: null
                       success: false
                       message: A security code is not available for deleting your account in this app. Use your password instead.
                       category: 1
@@ -13963,6 +14882,7 @@ paths:
         **Upstream:** Core.Identity `POST /api/Account/Delete`
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
       requestBody:
         required: true
         content:
@@ -14207,12 +15127,14 @@ paths:
       summary: Sign In With a Password
       operationId: signinPassword
       description: |
-        Proves the password for the identifier and sets the interaction cookie; no code is sent. **No bearer token**; anonymous. Send `X-Tenant-Id` (integer tenant number, e.g. `1`) and `X-Client-Id` (the channel's OAuth `client_id`, `customer-web` or `customer-mobile`); the body never carries tenant or client. Show it only where `api/SignIn/Methods` (or ClientEffective `login.methods`) lists `Password`, and only for its identifiers. Success sets the sign-in interaction cookie `__Host-Identity.Interaction` (HttpOnly, 5 minutes from completion, single use) - **no token is returned**. Continue with `GET /connect/authorize` carrying the cookie: it answers 302 to the callback with `code` (exchange at `POST /connect/token` for access/id/refresh tokens). Browser callers must send `credentials: 'include'` from an origin in `SignIn:AllowedOrigins`. Lockout: 5 wrong passwords for one identifier lock the account for every method (default 15 min); 20 failures/hour from one address block the address and answer the ordinary `CredentialsIncorrect`. ID token `amr` is `["pwd"]`.
+        Proves the password for the identifier and sets the interaction cookie; no code is sent. **No bearer token**; anonymous. Call it on the console's own host and send `X-Client-Id` with that console's client: `admin-console` on the platform console, `tenant-admin-console` on a tenant console (the other console's client is refused by the gateway with an empty `404`). Do not send `X-Tenant-Id`: on a console host the gateway removes it and the tenant comes from the host. The body never carries tenant or client. Only a user of this console's tenant and user type can sign in: a user of another tenant, or of the wrong user type (a staff user on the platform console, a platform administrator on a tenant console), is answered `400 CredentialsIncorrect`, the same as a wrong password. Show it only where `api/SignIn/Methods` (or ClientEffective `login.methods`) lists `Password`, and only for its identifiers. Success sets the sign-in interaction cookie `__Host-Identity.Interaction` (HttpOnly, 5 minutes from completion, single use) - **no token is returned**. Then navigate the browser to `/bff/login` on the same host: the gateway runs the authorization-code flow with the cookie, Identity returns the browser to `/bff/callback`, and the gateway sets the console's session cookie. The console never exchanges the code itself. Send `credentials: 'include'` from the console host's own origin. Lockout: 5 wrong passwords for one identifier lock the account for every method (default 15 min); 20 failures/hour from one address block the address and answer the ordinary `CredentialsIncorrect`. ID token `amr` is `["pwd"]`.
 
         **Upstream:** Core.Identity `POST /api/SignIn/Password`
       parameters:
         - name: X-Client-Id
           in: header
+          required: true
+          description: This console's own client - `admin-console` on the platform console, `tenant-admin-console` on a tenant console.
           schema:
             type: string
         - $ref: '#/components/parameters/AcceptLanguage'
@@ -14257,7 +15179,7 @@ paths:
         '400':
           description: |
             - Missing `identifierType`, `identifier`, `password` or `X-Client-Id`.
-            - Wrong password, unknown account, an identifier this tenant does not sign in with, or a blocked address/too many attempts - deliberately one answer.
+            - Wrong password, unknown account, an identifier this tenant does not sign in with, a user of another tenant or of the wrong user type for this console, or a blocked address/too many attempts - deliberately one answer.
             - The account is locked; offer recovery.
             - An administrator issued a temporary password; it must be changed first.
             - Answered only with the password proven.
@@ -14283,8 +15205,8 @@ paths:
                     hasValidationErrors: true
                     timestamp: '2026-10-28T09:15:00Z'
                 CredentialsIncorrect:
-                  summary: Wrong password, unknown account, an identifier this tenant does not sign in with, or a blocked
-                    address/too many attempts
+                  summary: Wrong password, unknown account, an identifier this tenant does not sign in with, a user of
+                    another tenant or of the wrong user type for this console, or a blocked address/too many attempts
                   value:
                     responseData:
                       success: false
@@ -14372,12 +15294,14 @@ paths:
       summary: Replace a Temporary Password
       operationId: signinReplaceTemporaryPassword
       description: |
-        The first sign-in after an administrator issued a temporary password (`PasswordChangeRequired` from `/api/SignIn/Password`): proves the temporary password and replaces it with the person's own in one step, then answers exactly as `/api/SignIn/Password` does. **No bearer token**; anonymous. Send `X-Tenant-Id` (integer tenant number, e.g. `1`) and `X-Client-Id` (the channel's OAuth `client_id`); the body never carries tenant or client. Success sets the sign-in interaction cookie `__Host-Identity.Interaction` (HttpOnly, 5 minutes from completion, single use) - **no token is returned**; continue with `GET /connect/authorize` carrying the cookie. Browser callers must send `credentials: 'include'` from an origin in `SignIn:AllowedOrigins`. Counted against the same credential-attempt limit as password sign-in.
+        The first sign-in after an administrator issued a temporary password (`PasswordChangeRequired` from `/api/SignIn/Password`): proves the temporary password and replaces it with the person's own in one step, then answers exactly as `/api/SignIn/Password` does. **No bearer token**; anonymous. Call it on the console's own host and send `X-Client-Id` with that console's client: `admin-console` on the platform console, `tenant-admin-console` on a tenant console. Do not send `X-Tenant-Id`: on a console host the gateway removes it and the tenant comes from the host. The body never carries tenant or client. A user of another tenant, or of the wrong user type for this console, is answered `400 CredentialsIncorrect`, the same as a wrong temporary password. Success sets the sign-in interaction cookie `__Host-Identity.Interaction` (HttpOnly, 5 minutes from completion, single use) - **no token is returned**; then navigate the browser to `/bff/login` on the same host, as after `/api/SignIn/Password`. Send `credentials: 'include'` from the console host's own origin. Counted against the same credential-attempt limit as password sign-in.
 
         **Upstream:** Core.Identity `POST /api/SignIn/ReplaceTemporaryPassword`
       parameters:
         - name: X-Client-Id
           in: header
+          required: true
+          description: This console's own client - `admin-console` on the platform console, `tenant-admin-console` on a tenant console.
           schema:
             type: string
         - $ref: '#/components/parameters/AcceptLanguage'
@@ -14423,7 +15347,7 @@ paths:
         '400':
           description: |
             - Missing field, `newPassword` shorter than the tenant minimum, or the same as the temporary password.
-            - Wrong temporary password, unknown account, or a blocked address/too many attempts - deliberately one answer.
+            - Wrong temporary password, unknown account, a user of another tenant or of the wrong user type for this console, or a blocked address/too many attempts - deliberately one answer.
             - The account is locked.
             - Password sign-in not offered here.
             - The password is not temporary; sign in with it instead.
@@ -14448,7 +15372,7 @@ paths:
                     hasValidationErrors: true
                     timestamp: '2026-11-20T09:15:00Z'
                 CredentialsIncorrect:
-                  summary: Wrong temporary password, unknown account, or a blocked address/too many attempts
+                  summary: Wrong temporary password, unknown account, a user of another tenant or of the wrong user type for this console, or a blocked address/too many attempts
                   value:
                     responseData:
                       success: false
@@ -14546,10 +15470,10 @@ paths:
         - name: X-Tenant-Id
           in: header
           required: false
-          description: The integer tenant (`0` is the platform); a GUID or a negative is refused with 400.
+          description: 'The integer tenant (`0` is the platform), in decimal digits with no plus sign and no leading zero: `+1`, `01`, `0x1` or a GUID is a 400 `X-Tenant-Id` / `Format`, a negative a 400 `Range` (bug 25192).'
           schema:
             type: string
-            pattern: ^[0-9]+$
+            pattern: ^-?(0|[1-9][0-9]*)$
           example: '1'
         - name: X-Application-Id
           in: header
@@ -31610,6 +32534,11 @@ components:
           type: string
           nullable: true
           description: 'The `entitlements` claim: tenant-wide permission codes, space-delimited.'
+        branchEntitlements:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'The `branch_entitlements` claim: branch-scoped permission codes, space-delimited, keyed by branch id (8155 BR-05). Left out when the session holds none. A branch-only administrator has an empty `entitlements` and their codes here.'
         name:
           type: string
           nullable: true
@@ -31777,6 +32706,108 @@ components:
             format: uuid
           nullable: true
       additionalProperties: false
+    CreateInvitationRequest:
+      type: object
+      required:
+        - userTypeId
+        - applicationId
+      properties:
+        userTypeId:
+          type: integer
+          description: The UserType the person is created with - a seeded business type, never 0 (the platform).
+        applicationId:
+          type: string
+          format: uuid
+          description: The Application the invitation is redeemed on; it must serve the UserType for the caller's tenant.
+        branchId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The branch the person lands at; `null` is tenant level. Must be within the caller's own scope.
+        email:
+          type: string
+          nullable: true
+          description: The target email - exactly one of `email` and `phone`; it must be a sign-in identifier of the Application.
+        phone:
+          type: string
+          nullable: true
+          description: The target phone in international format - exactly one of `email` and `phone`; it must be a sign-in identifier of the Application.
+        roleIds:
+          type: array
+          nullable: true
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+          description: Roles granted on redemption; each of the invitation's UserType and held by the caller. Any role needs `TNT-ROLES:U` at the invitation's scope, and none is accepted while role grants are dual-controlled. At redemption a role the inviter can no longer grant is withdrawn.
+      additionalProperties: false
+    InvitationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userTypeId:
+          type: integer
+        branchId:
+          type: string
+          format: uuid
+          nullable: true
+          description: '`null` is tenant level.'
+        applicationId:
+          type: string
+          format: uuid
+        contactKind:
+          type: integer
+          description: 1 phone, 2 email.
+        contact:
+          type: string
+          description: The invited contact in full (`new.clerk@acme.example`); never filterable and never in the audit trail.
+        roleCount:
+          type: integer
+        deliveryStatus:
+          type: integer
+          description: 1 not dispatched, 2 delivered, 3 failed.
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+        invitedByUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      description: A pending invitation as the list answers it; the token never appears.
+    PagedListOfInvitationResponse:
+      type: object
+      properties:
+        pageIndex:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitationResponse'
+        hasPreviousPage:
+          type: boolean
+        hasNextPage:
+          type: boolean
+      additionalProperties: false
+      description: Shared.Domain PagedList<InvitationResponse> as serialized through IPagedList (items before hasPreviousPage).
     CreateUserRequest:
       type: object
       required:
@@ -31951,6 +32982,16 @@ components:
       additionalProperties: false
     MyProfileResponse:
       type: object
+      required:
+        - displayName
+        - fullName
+        - email
+        - phone
+        - isEmailVerified
+        - isPhoneVerified
+        - effectiveLanguage
+        - version
+        - identityVerified
       properties:
         displayName:
           type: string
@@ -31980,6 +33021,16 @@ components:
             back unchanged as the `If-Match` header of `PATCH my-profile`. Any write to the account moves it, a sign-in being recorded
             included.
           example: AAAAAAAAB9E=
+        identityVerified:
+          type: boolean
+          description: 'Whether the account carries the verified mark (IAM-008, story 8233) - `true` while it is set, otherwise
+            `false`. Read-only; an administrator asks for a verification. The access token carries `verified: true` only while
+            it is set.'
+        identityVerificationIsLive:
+          type: boolean
+          nullable: true
+          description: '`null` until an identity verification has concluded; then whether a real provider gave it (`false`
+            for the test provider on Dev). Label a `false` answer as a test result.'
       additionalProperties: false
     OfferedPermissionResponse:
       type: object
@@ -33478,6 +34529,39 @@ components:
           type: boolean
           description: '`true` when the tenant set its own value; `false` when it inherits the platform default.'
       additionalProperties: false
+    OtpStartData:
+      type: object
+      required:
+        - retryAfterSeconds
+      properties:
+        retryAfterSeconds:
+          type: integer
+          format: int32
+          nullable: true
+          description: Seconds until another code may be requested - only on OtpCooldown and OtpDailyLimit.
+    OtpStartResponse:
+      type: object
+      required:
+        - data
+        - success
+        - message
+        - category
+        - code
+      properties:
+        data:
+          allOf:
+            - $ref: '#/components/schemas/OtpStartData'
+          nullable: true
+        success:
+          type: boolean
+        message:
+          type: string
+        category:
+          type: integer
+          format: int32
+        code:
+          type: string
+          nullable: true
     SetTenantPolicyDialRequest:
       type: object
       required:

@@ -10,7 +10,8 @@
  * host list or client profile is not ready answers `503` with `Retry-After: 10` and `{"error": "console_unavailable"}`.
  * On a console host every other `GET`/`HEAD` is forwarded to the console's single-page-app site, and `/bff`, `/connect`,
  * `/.well-known`, `/api`, `/health`, `/swagger` and `/openapi` paths that match no route answer `404` with
- * `{"error": "not_found"}`, never HTML.
+ * `{"error": "not_found"}`, never HTML. A path id that is not a UUID matches no route, so it is answered the same way: `404` with
+ * `{"error": "not_found"}`, not a validation `400`.
  *
  * **Session.** Sign in by navigating to `/bff/login` on the console's own host; the gateway runs the OIDC code flow with
  * Core.Identity (the host decides the client: `admin-console` on the platform console, `tenant-admin-console` on a tenant
@@ -18,8 +19,9 @@
  * platform console, `__Host-tenant-admin-console` on a tenant console; `__Host-Admin-Session` on the pre-PH1 shared host).
  * A session belongs to the host and client it was issued for: the same cookie value sent to another host is refused with
  * `401`. The platform console takes platform administrators (user type `0`) only, and a console listed for a store takes that
- * store's users only. Every `/api/admin/v1/*` call rides on the cookie (`credentials: 'include'`) - bearer tokens are refused on
- * these routes (empty `400`).
+ * store's users only. Every `/api/admin/v1/*` call rides on the cookie (`credentials: 'include'`) - an `Authorization` header of any
+ * kind, even an empty one, is refused on these routes and on `/bff/logout` with an empty `400`, on a `GET` too, before
+ * routing, sign-in or the CSRF check.
  *
  * **Writes** (`POST`/`PUT`/`PATCH`/`DELETE`) must carry `X-CSRF: 1` and come from the console host's own `Origin`
  * (the pre-PH1 shared host takes the configured allowlist, and Development also takes an allowlisted loopback origin);
@@ -30,7 +32,9 @@
  *
  * **Responses** from Identity use the `BaseResponse` envelope: `responseCode` mirrors the HTTP status, a refusal's
  * `responseData.code` names Identity's ApiErrorCode, `responseMessage` is localized by `Accept-Language` (`en`/`ar`), and `validationList`
- * carries field errors on a `400`. Gateway-made refusals (`401`, `403`, `429`, `502`, `504`) have an empty body.
+ * carries field errors on a `400`. Gateway-made refusals have an empty body: `400` (an `Authorization` header on a cookie route), `401`, `403`, `404` (no route
+ * matched, except the JSON `not_found` answer described above), `429`, `502` and `504`. One gateway 400 has a JSON body:
+ * `{"error":"request_incomplete"}` when the gateway could not read the request body to the end (retry it).
  * Every response carries `X-Correlation-Id`.
  *
  * **Deprecated paths.** The admin API's old `/admin/v1/...` paths are a deprecated alias of `/api/admin/v1/...`: the
