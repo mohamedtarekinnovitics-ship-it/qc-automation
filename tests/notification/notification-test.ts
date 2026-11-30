@@ -9,20 +9,12 @@ import { test as base, expect } from '../../src/shared/fixtures/shared-test';
 import type { Persona } from '../../src/shared/test-users/catalogue';
 import { SmsTemplateBuilder } from './builders/sms-template-builder';
 import { SmsTemplatesApi, type SmsTemplateDetail } from './api/sms-templates-api';
+import { SmsTemplateVersionStatus } from './contract/enums';
 import type { ApiResult } from '@qc/platform-testing';
 
-// Observed on dev 2026-11-30 (Task 9 Step 4, debugged live): a freshly created template's only
-// version reads back `status: 1` (draft); after `publish`, the same version reads back `status:
-// 2`; after `retire`, the version disappears from `versions` entirely rather than keeping a
-// third status value (matches contract/enums.spec.ts's Task 8 note that a retired template's
-// `versions` comes back empty). The Gateway spec types `status` as a plain `int` with no enum
-// membership (design §6.5), so there is nothing to import from contract/enums.ts — this stays a
-// local, commented constant rather than a second, undocumented guess. *Correction:* an earlier
-// draft of this file took enums.spec.ts's `v.status === 1` (used there only to assert "not still
-// published" after a retire) to mean 1 is the published status; the live create→publish→get
-// sequence above shows 1 is draft and 2 is published — using 1 here would have silently skipped
-// retiring every published template this fixture creates.
-const PUBLISHED_VERSION_STATUS = 2;
+// Version status values are pinned in contract/enums.ts (observed on dev 2026-11-30): 1 draft,
+// 2 published; a retired version drops out of `versions`. Cleanup retires every published one.
+const PUBLISHED_VERSION_STATUS = SmsTemplateVersionStatus.Published;
 
 export type ArrangeFixture = {
   draftTemplate(builder?: SmsTemplateBuilder): Promise<SmsTemplateDetail>;

@@ -32,3 +32,10 @@ export const PlaceholderType = {
   Time: 7,
   Link: 8,
 } as const;
+
+// A template version's `status` (observed on dev 2026-11-30 via create -> publish -> get): a new
+// version reads back 1 (draft), a published one 2. A retired version drops out of `versions`.
+export const SmsTemplateVersionStatus = {
+  Draft: 1,
+  Published: 2,
+} as const;

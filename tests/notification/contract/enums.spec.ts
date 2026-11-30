@@ -11,7 +11,7 @@ import { test, expect } from '../../../src/shared/fixtures/shared-test';
 import { qcKey, qcName } from '../../../src/shared/data/synthetic';
 import { SmsTemplatesApi, type SmsTemplateDetail, type SmsTemplateVersion } from '../api/sms-templates-api';
 import type { CreateSmsTemplateRequest, RetireSmsTemplateVersionRequest } from './requests';
-import { Language, PlaceholderType } from './enums';
+import { Language, PlaceholderType, SmsTemplateVersionStatus } from './enums';
 
 test('[local] contract: language and placeholder type values seen on dev', async ({ sessions }) => {
   const session = await sessions.for({ tenant: 'primary', role: 'admin' });
@@ -95,7 +95,7 @@ test('[local] contract: the retire request field name matches the service (Task 
   cleanup.add(`retire probe template ${createBody.key}`, async () => {
     const read = await api.get(id);
     for (const v of read.data?.versions ?? []) {
-      if (v.status === 1 && typeof v.number === 'number') {
+      if (v.status === SmsTemplateVersionStatus.Published && typeof v.number === 'number') {
         const r = await api.retire(id, { id, number: v.number });
         if (r.httpStatus < 200 || r.httpStatus >= 300) {
           throw new Error(`retire ${id} v${v.number} -> ${r.httpStatus} (correlation ${r.correlationId ?? 'none'})`);
@@ -143,6 +143,6 @@ test('[local] contract: the retire request field name matches the service (Task 
   // Observed on dev: a template whose only version was just retired reads back with an empty
   // `versions` list (it no longer lists any published/active version) rather than keeping the
   // retired entry with a changed `status`.
-  const stillPublished = (afterRetire.data?.versions ?? []).some((v) => v.number === currentVersion && v.status === 1);
+  const stillPublished = (afterRetire.data?.versions ?? []).some((v) => v.number === currentVersion && v.status === SmsTemplateVersionStatus.Published);
   expect(stillPublished).toBe(false);
 });
