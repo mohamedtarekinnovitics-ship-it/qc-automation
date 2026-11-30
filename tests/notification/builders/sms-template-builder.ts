@@ -5,6 +5,17 @@
 // key in particular must come from qcKey (never the seeded faker, which replays the same
 // sequence for every test on a worker and would collide on the field the backend treats as
 // unique).
+//
+// *Concern for the brief's authors (Task 9, 2026-11-30):* the brief's literal default token/text
+// pair — `tokens: [{ name: 'Name', ... }]`, texts `'Hello {Name}'`/`'مرحبا {Name}'` — was tried
+// live against dev and refused: POST .../sms-templates came back 400 with responseMessage "The
+// English text uses the token {Name}, which the template does not declare." The service matches a
+// text's `{word}` against `tokens[].name` by the placeholder catalogue's own canonical name for
+// that type, not an arbitrary label equal to the type's display name. Swapping to the catalogue's
+// real name for PlaceholderType.Name — `customer_name` (contract/enums.ts's own observed mapping,
+// GET .../sms-template-placeholders/catalogue) — creates successfully. Defaults below use
+// `customer_name` so `arrange` actually passes against dev (Task 9 Step 4's own acceptance
+// criterion); the brief's literal 'Name' string is kept nowhere.
 import { Builder } from '@qc/platform-testing';
 import { qcKey, qcName } from '../../../src/shared/data/synthetic';
 import { Language, PlaceholderType } from '../contract/enums';
@@ -26,10 +37,10 @@ export class SmsTemplateBuilder extends Builder<CreateSmsTemplateRequest> {
       ],
       supportedLanguages: [Language.English, Language.Arabic],
       defaultLanguage: Language.English,
-      tokens: [{ name: 'Name', type: PlaceholderType.Name, isRequired: true }],
+      tokens: [{ name: 'customer_name', type: PlaceholderType.Name, isRequired: true }],
       texts: [
-        { language: Language.English, text: 'Hello {Name}' },
-        { language: Language.Arabic, text: 'مرحبا {Name}' },
+        { language: Language.English, text: 'Hello {customer_name}' },
+        { language: Language.Arabic, text: 'مرحبا {customer_name}' },
       ],
       isPriority: false,
       isTargeted: false,
