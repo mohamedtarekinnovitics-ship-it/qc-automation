@@ -1,8 +1,8 @@
-// tests/notification/contract/spec-normalize.ts (te-st-07)
+// tests/notification/support/openapi-spec-normalize.ts (te-st-07)
 // Normalises the raw admin-v1.yaml text before hashing, so the committed snapshot's hash and a freshly
 // fetched copy's hash agree even though the `servers:` block differs per console host (design §3, §6.5).
 // Used by both the committed `.sha256` (computed once, by hand, from this same logic) and the drift
-// check (tests/notification/contract/drift.spec.ts), so they never drift from each other.
+// check (tests/notification/_checks/admin-v1-contract-drift.check.spec.ts), so they never drift from each other.
 import { createHash } from 'node:crypto';
 
 // Drops the top-level `servers:` block: the key line, its indented list items, and the blank line that

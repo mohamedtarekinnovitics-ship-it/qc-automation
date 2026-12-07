@@ -1,10 +1,10 @@
-// tests/notification/contract/enums.ts: Language and PlaceholderType values, neither typed nor
+// tests/notification/support/pinned-dev-enums.ts: Language and PlaceholderType values, neither typed nor
 // enumerated by the Gateway spec (design §6.5 — request bodies are `type: object`, and these two
 // fields are plain `int` on both requests and responses). Pinned from values actually observed on
-// dev, not guessed from a naming convention, and reasserted by contract/enums.spec.ts so drift
+// dev, not guessed from a naming convention, and reasserted by _checks/dev-enum-values.check.spec.ts so drift
 // fails loudly instead of silently mismatching the service.
 //
-// observed on dev 2026-11-26 via enums.spec.ts (tenant-a admin):
+// observed on dev 2026-11-26 via dev-enum-values.check.spec.ts (tenant-a admin):
 // - Language: a two-language template (id 01a1ef00-2339-7e00-8738-f4ba2c8b7a4a, "Hub QA empty
 //   english") carries `names: [{ language: 1, ... }]` and `texts: [{ language: 1, text: "Hi
 //   {customer_name}{customer_name}" }, { language: 2, text: "مرحبا" }]` — language 1 is the

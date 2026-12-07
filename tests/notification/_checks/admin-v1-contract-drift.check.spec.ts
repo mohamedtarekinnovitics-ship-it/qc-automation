@@ -1,14 +1,15 @@
-// tests/notification/contract/drift.spec.ts (te-st-07 #07-05, #07-09): the dev admin-v1 spec is re-fetched
-// and diffed against the committed snapshot on every run. A documented change regenerates the clients and
-// Zod schemas and merges via PR; an undocumented change is a contract-layer defect, never a schema widened
-// by hand to make the test pass (te-st-07/anti-patterns#1). No session is needed: the spec document is
-// served without auth on every console host (design §3).
+// tests/notification/_checks/admin-v1-contract-drift.check.spec.ts (te-st-07 #07-05, #07-09): the
+// dev admin-v1 spec is re-fetched and diffed against the committed snapshot on every run. A
+// documented change regenerates the clients and Zod schemas and merges via PR; an undocumented
+// change is a contract-layer defect, never a schema widened by hand to make the test pass
+// (te-st-07/anti-patterns#1). No session is needed: the spec document is served without auth on
+// every console host (design §3).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { loadAndValidate, consoleFor } from '../../../src/shared/config/qc-run-settings';
-import { hashSpec, normalizeSpec } from './spec-normalize';
-import { listPathKeys, listSchemaNames } from './spec-diff';
+import { hashSpec, normalizeSpec } from '../support/openapi-spec-normalize';
+import { listPathKeys, listSchemaNames } from '../support/openapi-spec-diff';
 
 const SNAPSHOT_PATH = join(__dirname, '../../../generated/openapi/admin-v1.yaml');
 const HASH_PATH = `${SNAPSHOT_PATH}.sha256`;

@@ -1,7 +1,7 @@
 // src/shared/fixtures/shared-test.ts: te-st-34 rule 34-01's shared layer. Fixtures both the API
 // and web lanes need — run metadata, the cleanup registry, synthetic data and qc keys/names —
 // extend the SDK's test object, reached only through its public surface (te-st-04 contract#1,
-// '@qc/platform-testing'). Service-specific fixtures (notification-test.ts) and the web-only
+// '@qc/platform-testing'). Service-specific fixtures (notification-fixtures.ts) and the web-only
 // persona/page-object fixtures (web-test.ts) extend this file in turn; no spec imports
 // @playwright/test or the SDK directly (te-st-34 rule 34-02).
 import type { Faker } from '@faker-js/faker';

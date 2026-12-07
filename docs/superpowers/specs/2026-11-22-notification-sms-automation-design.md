@@ -109,23 +109,36 @@ generated/
   notification/                # orval output: client + strict Zod (committed, never hand-edited)
   openapi/admin-v1.yaml        # committed spec snapshot + hash (te-st-07 #07-09)
 tests/
-  notification/                # project notification-api
-    notification-test.ts       # service fixture file: binds Notification clients
-    contract/                  # drift check (te-st-07) + interim request schemas (see 6.5)
-    builders/                  # SmsTemplateBuilder, SmsRoutingRuleBuilder, ...
-    sms-templates/             # one folder per feature
-    sms-routing-rules/
-    ...
+  notification/                # project notification-api (and the .web.spec.ts files below)
+    support/                   # notification-fixtures.ts (service fixture file, binds Notification
+                                # clients), sms-templates-api.ts, sms-template-builder.ts,
+                                # sms-template-request-schemas.ts, pinned-dev-enums.ts,
+                                # openapi-spec-diff.ts, openapi-spec-normalize.ts
+    _checks/                   # infra/proof checks, not ADO test cases: admin-v1-contract-drift,
+                                # dev-enum-values, console-session-reads-placeholder-catalogue,
+                                # sms-template-arrange-cleanup (*.check.spec.ts)
+    ntf-001-accepting-a-send/
+    ntf-002-providers-routing/
+    ntf-003-templates/
+      sms/                     # real test cases: <ado-feature-slug>.api.spec.ts / .web.spec.ts
+                                # (e.g. sms-template-editor.api.spec.ts, sms-template-editor.web.spec.ts)
+    ntf-004-scheduling-rules/
+    ntf-005-delivery-record/
+    ntf-006-live-notifications/
   web-e2e/
     auth.setup.ts              # signs in each catalogue account -> .auth/{tenant}.{role}.json
     web-test.ts                # persona option -> baseURL + storageState
     pages/notification/sms/    # SmsTemplatesListPage, SmsTemplateEditorPage, ...
     pages/components/          # DataGrid, ConfirmDialog, Toast, LanguageTabs, ...
     support/
-    notification/sms/          # web specs by area
   meta/tc-map.spec.ts
 tc-map.json                    # refreshed from ADO: id + title of every automated case
 ```
+
+A web spec lives beside its API sibling under `tests/notification/<epic>/<area>/`; `playwright.config.ts`
+routes each to its lane (`notification-api` vs. the `web-e2e-*` projects) by the `.api.spec.ts` /
+`.web.spec.ts` suffix, not by directory (`tests/web-e2e` stays the home for `auth.setup.ts`, `web-test.ts`
+and page objects).
 
 ### 6.2 Settings (te-st-03)
 
@@ -180,9 +193,10 @@ The setup project is a sign-in step, not an auth test. Real auth journeys (locko
 
 - **orval** generates clients and **strict Zod response schemas** from the committed snapshot
   `generated/openapi/admin-v1.yaml`, filtered to the Notification tags. Strictness is on (`strictResponses`).
-- A `contract/` drift test re-downloads the spec from dev, compares its hash with the committed one, and shows the diff.
+- The `_checks/admin-v1-contract-drift.check.spec.ts` drift test re-downloads the spec from dev, compares its hash
+  with the committed one, and shows the diff.
 - **Gap:** all SMS request bodies are `type: object`. Interim plan:
-  - Hand-written **request** Zod schemas go in `tests/notification/contract/requests.ts`, one per command, taken from
+  - Hand-written **request** Zod schemas go in `tests/notification/support/sms-template-request-schemas.ts`, one per command, taken from
     the Core.Notification command shapes (from its own Swagger or source) and confirmed against dev. Each one carries
     a comment: `// interim: Gateway spec request untyped, see ADO <task>`.
   - *Our call (source):* QC has no confirmed access to Core.Notification's own Swagger or source. If it can't be

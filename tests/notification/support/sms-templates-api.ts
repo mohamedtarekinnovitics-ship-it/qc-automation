@@ -1,6 +1,6 @@
-// tests/notification/api/sms-templates-api.ts: typed routes over a ConsoleSession for the SMS
+// tests/notification/support/sms-templates-api.ts: typed routes over a ConsoleSession for the SMS
 // Template Editor slice (design §6.5, Task 8). Request bodies are validated client-side with the
-// interim schemas in contract/requests.ts before the call is made (so a wrong field fails at build
+// interim schemas in sms-template-request-schemas.ts before the call is made (so a wrong field fails at build
 // time, not at random); responses are parsed with the orval-generated strict Zod `responseData`
 // schemas (te-st-07), reached only through this file — specs never import generated names.
 import { z } from 'zod';
@@ -27,7 +27,7 @@ import {
   type ReplaceSystemSmsTemplateRequest,
   type RetireSmsTemplateVersionRequest,
   type SaveSmsTemplateDraftRequest,
-} from '../contract/requests';
+} from './sms-template-request-schemas';
 
 // The generated response objects type responseData as optional/nullish (orval mirrors the spec's
 // `nullable: true`/absent-on-non-2xx shape); on a real 2xx it is always present, so the result

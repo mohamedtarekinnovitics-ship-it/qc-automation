@@ -1,4 +1,4 @@
-// tests/notification/builders/sms-template-builder.ts: te-st-02 rule 02-01's builder for
+// tests/notification/support/sms-template-builder.ts: te-st-02 rule 02-01's builder for
 // CreateSmsTemplateRequest — valid by default, with named with* mutators over Builder<T>'s
 // protected set(). The key and both display names carry the qc-{runId} marker (rule 02-02)
 // through src/shared/data/synthetic.ts; this file never reaches @faker-js/faker directly, and the
@@ -12,14 +12,14 @@
 // English text uses the token {Name}, which the template does not declare." The service matches a
 // text's `{word}` against `tokens[].name` by the placeholder catalogue's own canonical name for
 // that type, not an arbitrary label equal to the type's display name. Swapping to the catalogue's
-// real name for PlaceholderType.Name — `customer_name` (contract/enums.ts's own observed mapping,
+// real name for PlaceholderType.Name — `customer_name` (pinned-dev-enums.ts's own observed mapping,
 // GET .../sms-template-placeholders/catalogue) — creates successfully. Defaults below use
 // `customer_name` so `arrange` actually passes against dev (Task 9 Step 4's own acceptance
 // criterion); the brief's literal 'Name' string is kept nowhere.
 import { Builder } from '@qc/platform-testing';
 import { qcKey, qcName } from '../../../src/shared/data/synthetic';
-import { Language, PlaceholderType } from '../contract/enums';
-import type { CreateSmsTemplateRequest, Token } from '../contract/requests';
+import { Language, PlaceholderType } from './pinned-dev-enums';
+import type { CreateSmsTemplateRequest, Token } from './sms-template-request-schemas';
 
 type LanguageCode = (typeof Language)[keyof typeof Language];
 

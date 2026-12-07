@@ -1,4 +1,4 @@
-// tests/notification/contract/spec-diff.ts (te-st-07 #07-09): on a drift mismatch, names what changed
+// tests/notification/support/openapi-spec-diff.ts (te-st-07 #07-09): on a drift mismatch, names what changed
 // instead of just that something changed. Line-based, not a full YAML parse (no YAML parser is pinned in
 // this workspace) — it reads top-level `paths:` keys and `components.schemas` names by indentation, the
 // same way for both documents, which is good enough to point an investigation at the right operation or

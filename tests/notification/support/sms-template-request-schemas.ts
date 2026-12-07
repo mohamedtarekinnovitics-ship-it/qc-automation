@@ -1,7 +1,7 @@
 // interim: Gateway spec request bodies untyped (type: object). Derived, not from contract: from the command name, ADO test steps and dev validation answers. Delete when the backend types them.
 //
 // RetireSmsTemplateVersionRequest's field name was confirmed live on dev 2026-11-26 (Task 8 Step
-// 2, enums.spec.ts): `retire(id, {})`, bypassing this schema, against a template created for the
+// 2, dev-enum-values.check.spec.ts): `retire(id, {})`, bypassing this schema, against a template created for the
 // check, came back 400 with `validationList[0].fieldName === "number"` — not the hand-derived
 // guess `versionNumber`. The field below is fixed to match.
 import { z } from 'zod';

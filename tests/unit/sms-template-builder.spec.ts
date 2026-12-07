@@ -4,9 +4,9 @@
 // mutation of it) must keep.
 import { test, expect } from '@playwright/test';
 import { QC_KEY_FORMAT } from '../../src/shared/data/synthetic';
-import { Language } from '../notification/contract/enums';
-import { CreateSmsTemplateRequestSchema } from '../notification/contract/requests';
-import { SmsTemplateBuilder } from '../notification/builders/sms-template-builder';
+import { Language } from '../notification/support/pinned-dev-enums';
+import { CreateSmsTemplateRequestSchema } from '../notification/support/sms-template-request-schemas';
+import { SmsTemplateBuilder } from '../notification/support/sms-template-builder';
 
 const RUN_ID = 'r7f3a';
 

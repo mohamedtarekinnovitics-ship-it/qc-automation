@@ -1,17 +1,17 @@
-// tests/notification/contract/enums.spec.ts ([local] contract: language and placeholder type
+// tests/notification/_checks/dev-enum-values.check.spec.ts ([local] contract: language and placeholder type
 // values seen on dev, Task 8): the Gateway spec types Language and PlaceholderType as plain `int`
 // (design §6.5 — request/response bodies carry no enum membership for them), so they aren't part
 // of the generated contract. Step 1 reads the real values from dev and asserts the pinned numbers
-// in enums.ts, so drift in either enum fails this test loudly instead of silently mismatching the
+// in pinned-dev-enums.ts, so drift in either enum fails this test loudly instead of silently mismatching the
 // service. Step 2 confirms RetireSmsTemplateVersionRequest's field name the same way: by reading
 // what the service itself names in a validation refusal, never by guessing twice.
 import { z } from 'zod';
 import { toApiResult } from '@qc/platform-testing';
 import { test, expect } from '../../../src/shared/fixtures/shared-test';
 import { qcKey, qcName } from '../../../src/shared/data/synthetic';
-import { SmsTemplatesApi, type SmsTemplateDetail, type SmsTemplateVersion } from '../api/sms-templates-api';
-import type { CreateSmsTemplateRequest, RetireSmsTemplateVersionRequest } from './requests';
-import { Language, PlaceholderType, SmsTemplateVersionStatus } from './enums';
+import { SmsTemplatesApi, type SmsTemplateDetail, type SmsTemplateVersion } from '../support/sms-templates-api';
+import type { CreateSmsTemplateRequest, RetireSmsTemplateVersionRequest } from '../support/sms-template-request-schemas';
+import { Language, PlaceholderType, SmsTemplateVersionStatus } from '../support/pinned-dev-enums';
 
 test('[local] contract: language and placeholder type values seen on dev', async ({ sessions }) => {
   const session = await sessions.for({ tenant: 'primary', role: 'admin' });
@@ -44,7 +44,7 @@ test('[local] contract: language and placeholder type values seen on dev', async
   });
 
   // Pinned assertions (observed on dev 2026-11-26; values recorded with their evidence in
-  // enums.ts): drift in either enum now fails loudly instead of mismatching the service silently.
+  // pinned-dev-enums.ts): drift in either enum now fails loudly instead of mismatching the service silently.
   expect(placeholderTypesSeen).toEqual(
     expect.arrayContaining([
       { name: 'customer_name', type: PlaceholderType.Name },
@@ -120,7 +120,7 @@ test('[local] contract: the retire request field name matches the service (Task 
   }
 
   // test-only: bypass RetireSmsTemplateVersionRequestSchema with session.call directly, so the
-  // service's own 400 names the field requests.ts must use — never guessed twice.
+  // service's own 400 names the field sms-template-request-schemas.ts must use — never guessed twice.
   const emptyRetireRaw = await session.call('PATCH', `/api/admin/v1/notifications/sms-templates/${id}/retire`, {
     data: {},
   });
@@ -128,7 +128,7 @@ test('[local] contract: the retire request field name matches the service (Task 
   const fieldName = emptyRetireResult.envelope?.validationList?.[0]?.fieldName ?? null;
 
   expect(fieldName).not.toBeNull();
-  // requests.ts's RetireSmsTemplateVersionRequest already names this field; this assertion is the
+  // sms-template-request-schemas.ts's RetireSmsTemplateVersionRequest already names this field; this assertion is the
   // drift guard — if the service ever renames it, this fails loudly instead of silently.
   expect(fieldName?.toLowerCase()).toBe('number');
 

@@ -56,17 +56,18 @@
 | `src/shared/fixtures/shared-test.ts` | Shared test object |
 | `generated/openapi/admin-v1.yaml` (+ `.sha256`) | Committed spec snapshot |
 | `orval.config.ts`, `generated/notification/*` | Strict Zod response schemas |
-| `tests/notification/contract/drift.spec.ts` | Spec drift check |
-| `tests/notification/contract/requests.ts` | Interim request schemas |
-| `tests/notification/contract/enums.ts` | Language and placeholder-type values seen on dev |
-| `tests/notification/api/sms-templates-api.ts` | `SmsTemplatesApi` (typed routes over a session) |
-| `tests/notification/builders/sms-template-builder.ts` | `SmsTemplateBuilder` |
-| `tests/notification/notification-test.ts` | Notification fixtures (`smsTemplates`, `arrange`) |
-| `tests/notification/sms-templates/*.spec.ts` | API specs |
+| `tests/notification/_checks/admin-v1-contract-drift.check.spec.ts` | Spec drift check |
+| `tests/notification/support/sms-template-request-schemas.ts` | Interim request schemas |
+| `tests/notification/support/pinned-dev-enums.ts` | Language and placeholder-type values seen on dev |
+| `tests/notification/support/sms-templates-api.ts` | `SmsTemplatesApi` (typed routes over a session) |
+| `tests/notification/support/sms-template-builder.ts` | `SmsTemplateBuilder` |
+| `tests/notification/support/notification-fixtures.ts` | Notification fixtures (`smsTemplates`, `arrange`) |
+| `tests/notification/_checks/console-session-reads-placeholder-catalogue.check.spec.ts`, `sms-template-arrange-cleanup.check.spec.ts` | API checks |
+| `tests/notification/ntf-003-templates/sms/*.api.spec.ts` | API test cases |
 | `tests/web-e2e/auth.setup.ts`, `web-test.ts` | Sign-in step, persona fixture |
 | `tests/web-e2e/pages/components/*.ts` | `LanguageTabs`, `ConfirmDialog`, `Toast` |
 | `tests/web-e2e/pages/notification/sms/*.ts` | `SmsTemplatesListPage`, `SmsTemplateEditorPage` |
-| `tests/web-e2e/notification/sms/*.spec.ts` | Web specs |
+| `tests/notification/ntf-003-templates/sms/*.web.spec.ts` | Web specs |
 | `tests/unit/*.spec.ts` | `[local]` unit tests of SDK and shared code (project `unit`) |
 | `scripts/run-meta.mjs` | Writes the `--list` JSON, then runs the `meta` project |
 
@@ -195,7 +196,7 @@
 **Files:**
 - Create: `src/platform-testing/session.ts`, `src/platform-testing/correlation.ts`, `src/platform-testing/builder.ts`, `src/platform-testing/test.ts`
 - Modify: `src/platform-testing/index.ts`
-- Test: `tests/notification/sms-templates/session-check.spec.ts` (`[local]`)
+- Test: `tests/notification/_checks/console-session-reads-placeholder-catalogue.check.spec.ts`, `sms-template-arrange-cleanup.check.spec.ts` (`[local]`)
 
 **Interfaces:**
 - Consumes: `storageStatePath`, `consoleFor`, `toApiResult`, `RawResponse`.
@@ -220,7 +221,7 @@
 ### Task 6: Spec snapshot, strict Zod schemas and the drift check (te-st-07)
 
 **Files:**
-- Create: `generated/openapi/admin-v1.yaml`, `generated/openapi/admin-v1.yaml.sha256`, `orval.config.ts`, `generated/notification/` (orval output), `tests/notification/contract/drift.spec.ts`, `tests/unit/generated-schemas.spec.ts`, `tests/unit/fixtures/sms-template-detail.json`
+- Create: `generated/openapi/admin-v1.yaml`, `generated/openapi/admin-v1.yaml.sha256`, `orval.config.ts`, `generated/notification/` (orval output), `tests/notification/_checks/admin-v1-contract-drift.check.spec.ts`, `tests/unit/generated-schemas.spec.ts`, `tests/unit/fixtures/sms-template-detail.json`
 - Modify: `package.json` (`gen:notification`)
 
 **Interfaces:**
@@ -252,7 +253,7 @@
 
   Run it.
 - [ ] **Step 5: Run** the unit tests. Expected: PASS. **If the strict intersection fails on the real response** (orval renders `allOf` as `strictObject(BaseResponse).and(strictObject({responseData}))`, and each side rejects the other's keys), post-process nothing by hand. Change the config so that `BaseResponse` is merged, not intersected (orval's `override.zod` `allOf` handling, or strict on components only), regenerate, and re-run until both tests pass.
-- [ ] **Step 6: Write the drift check** `tests/notification/contract/drift.spec.ts` (`[local] contract: the dev admin-v1 spec matches the committed snapshot`):
+- [ ] **Step 6: Write the drift check** `tests/notification/_checks/admin-v1-contract-drift.check.spec.ts` (`[local] contract: the dev admin-v1 spec matches the committed snapshot`):
   - fetch the spec from `consoleFor(settings,'primary').baseUrl + settings.openApiPath`
   - normalise it by dropping the `servers:` block, then hash it
   - compare with the committed hash (the hash is computed with the same normalisation; regenerate the `.sha256` that way in Step 1)
@@ -292,7 +293,7 @@
 ### Task 8: `SmsTemplatesApi`, interim request schemas and dev enum values
 
 **Files:**
-- Create: `tests/notification/api/sms-templates-api.ts`, `tests/notification/contract/requests.ts`, `tests/notification/contract/enums.ts`, `tests/notification/contract/enums.spec.ts` (`[local]`)
+- Create: `tests/notification/support/sms-templates-api.ts`, `tests/notification/support/sms-template-request-schemas.ts`, `tests/notification/support/pinned-dev-enums.ts`, `tests/notification/_checks/dev-enum-values.check.spec.ts` (`[local]`)
 
 **Interfaces:**
 - Consumes: `ConsoleSession`, `toApiResult`, the generated schemas.
@@ -335,7 +336,7 @@
 ### Task 9: `SmsTemplateBuilder` and the Notification fixtures
 
 **Files:**
-- Create: `tests/notification/builders/sms-template-builder.ts`, `tests/notification/notification-test.ts`
+- Create: `tests/notification/support/sms-template-builder.ts`, `tests/notification/support/notification-fixtures.ts`
 - Test: `tests/unit/sms-template-builder.spec.ts`
 
 **Interfaces:**
@@ -350,7 +351,7 @@
     - `isPriority: false`, `isTargeted: false`, `changeNote: 'qc automation'`
 
     Its mutators: `withName(lang, name)`, `withText(lang, text)`, `withoutText(lang)`, `withTokens(tokens)`, `englishOnly()`.
-  - `notification-test.ts` exports `test` (extends shared-test) and `expect`. It has:
+  - `notification-fixtures.ts` exports `test` (extends shared-test) and `expect`. It has:
     - option `persona: Persona`, default `{ tenant: 'primary', role: 'admin' }`
     - `smsTemplates: SmsTemplatesApi` for the persona
     - `apiAs(p: Persona): Promise<SmsTemplatesApi>`
@@ -365,7 +366,7 @@
   - `[local] builder: englishOnly drops the Arabic name and text and supportedLanguages is [EN]`
   - `[local] builder: every text placeholder is declared in tokens` (scan `{X}` in the texts)
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement** the builder and `notification-test.ts`.
+- [ ] **Step 3: Implement** the builder and `notification-fixtures.ts`.
 - [ ] **Step 4: Run** the unit tests (PASS). Then add a temporary `[local] arrange: a published template is created and retired in cleanup` to `session-check.spec.ts`. Run it against dev. Expected: PASS, and the annotations show no `cleanup-failed`. Keep this check.
 - [ ] **Step 5: Commit:** `feat(notification): SmsTemplateBuilder and arrange fixtures with retire-based cleanup`.
 
@@ -376,10 +377,10 @@
 - Create:
   - `tests/web-e2e/pages/components/language-tabs.ts`, `confirm-dialog.ts`, `toast.ts`
   - `tests/web-e2e/pages/notification/sms/sms-templates-list-page.ts`, `sms-template-editor-page.ts`
-  - `tests/web-e2e/notification/sms/web-check.spec.ts` (`[local]`)
+  - `tests/notification/ntf-003-templates/sms/web-check.web.spec.ts` (`[local]`) — the `.web.spec.ts` suffix is what routes it to the web-e2e lane (playwright.config.ts), not its directory
 
 **Interfaces:**
-- Consumes: `storageStatePath`, `consoleFor`, `SmsTemplatesApi`, `arrange` (shared through the same fixture chain; `web-test.ts` extends `notification-test.ts`'s fixtures, so web specs arrange through the API).
+- Consumes: `storageStatePath`, `consoleFor`, `SmsTemplatesApi`, `arrange` (shared through the same fixture chain; `web-test.ts` extends `notification-fixtures.ts`'s fixtures, so web specs arrange through the API).
 - Produces:
   - `web-test.ts` exports `test` and `expect`. The option `persona` defaults to `{ tenant: 'platform', role: 'admin' }`, because the web cases are written for the platform level. It overrides `baseURL` and `storageState` from the persona, and `smsTemplates` and `arrange` use the same persona.
   - `LanguageTabs`: `select(lang: 'English' | 'Arabic'): Promise<void>`, `selected(): Locator`
@@ -409,7 +410,7 @@
 ## Phase 1: SMS Template Editor
 
 Every spec in this phase:
-- imports `test`/`expect` from `notification-test.ts` (API) or `web-test.ts` (web)
+- imports `test`/`expect` from `notification-fixtures.ts` (API) or `web-test.ts` (web)
 - tags `{ tag: ['@regression', '@api' | '@web', ...] }`
 - uses the exact title shown here
 - adds `{ id, title }` to `tc-map.json` in the same commit
@@ -422,7 +423,7 @@ Then add the observed codes as a comment on the ADO case through the Brain (`dev
 
 ### Task 11: Template Editor [API], happy paths
 
-**Files:** `tests/notification/sms-templates/sms-template-editor.api.spec.ts`, `tc-map.json`
+**Files:** `tests/notification/ntf-003-templates/sms/sms-template-editor.api.spec.ts`, `tc-map.json`
 
 - [ ] **Step 1: Write the tests** inside `test.describe('SMS Template Editor', …)`. Each test title is the full ADO title:
   - **22363** `SMS Template Editor || [API] Validate CreateSmsTemplate creates an own-level template with its first draft` (`@smoke`): create from the builder, then `toBeSuccess()`, `data.success === true`, and `data.id` is a uuid. Call `arrange.track(id, key)` straight after. `get(id)` shows `draftVersion !== null` and `isInherited === false`.
@@ -467,7 +468,7 @@ Then add the observed codes as a comment on the ADO case through the Brain (`dev
 
 ### Task 14: Template Editor web, editing journeys
 
-**Files:** `tests/web-e2e/notification/sms/sms-template-editor.web.spec.ts`, `tc-map.json`
+**Files:** `tests/notification/ntf-003-templates/sms/sms-template-editor.web.spec.ts`, `tc-map.json`
 
 Every test uses the platform persona (the default), arranges through `arrange`, acts through the page, and cross-checks through `smsTemplates`.
 

@@ -17,7 +17,10 @@ const signIn = ['auth-setup']; // te-st-11: the storage states exist before any 
 const apiProjects: Project[] = services.map((service) => ({
   name: `${service}-api`,
   testDir: `tests/${service}`,
-  testIgnore: '**/grpc/**',
+  // a web-channel spec may live alongside its API sibling under the same epic/feature folder
+  // (e.g. ntf-003-templates/sms/*.web.spec.ts); the api/web suffix, not the directory, is what
+  // routes each spec to its lane.
+  testIgnore: ['**/grpc/**', '**/*.web.spec.ts'],
   grepInvert: excluded,
   dependencies: signIn,
 }));
@@ -37,7 +40,16 @@ const webProjects: Project[] = [
   // te-st-13: only the @responsive journeys re-run at tablet and phone widths
   { name: 'web-e2e-tablet', grep: /@responsive/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
   { name: 'web-e2e-mobile', grep: /@responsive/, use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } } },
-].map((project) => ({ ...project, testDir: 'tests/web-e2e', grepInvert: excluded, dependencies: signIn }));
+].map((project) => ({
+  ...project,
+  // testDir is the common root so a web-channel spec can live under a service's own test tree
+  // (e.g. tests/notification/ntf-003-templates/sms/*.web.spec.ts) instead of a separate tree that
+  // mirrors it; the .web.spec.ts suffix is what makes a spec this lane's, not its directory.
+  testDir: 'tests',
+  testMatch: ['web-e2e/**/*.spec.ts', ...services.map((service) => `${service}/**/*.web.spec.ts`)],
+  grepInvert: excluded,
+  dependencies: signIn,
+}));
 
 export default defineConfig<{}, Pick<PlatformWorkerFixtures, 'platformOptions'>>({
   globalSetup: './src/shared/config/global-setup.ts', // te-st-03: stamps the run metadata

@@ -1,18 +1,18 @@
-// tests/notification/notification-test.ts: te-st-34's service-specific fixture layer for the SMS
-// Template Editor slice (design §6.7). Extends the shared fixtures (runMeta/cleanup/synthetic/qc,
-// in turn extending the platform-testing SDK) with a `persona` option, a bound `smsTemplates`
-// client, `apiAs` for a test that needs a second persona, and `arrange` — the one place a test
-// creates a qc-keyed template through SmsTemplateBuilder and gets retire-based cleanup registered
-// for it, because SMS templates have no delete route (design §7's departure from te-st-02 #02-06:
-// templates are retired, not deleted).
-import { test as base, expect } from '../../src/shared/fixtures/shared-test';
-import type { Persona } from '../../src/shared/test-users/catalogue';
-import { SmsTemplateBuilder } from './builders/sms-template-builder';
-import { SmsTemplatesApi, type SmsTemplateDetail } from './api/sms-templates-api';
-import { SmsTemplateVersionStatus } from './contract/enums';
+// tests/notification/support/notification-fixtures.ts: te-st-34's service-specific fixture layer
+// for the SMS Template Editor slice (design §6.7). Extends the shared fixtures
+// (runMeta/cleanup/synthetic/qc, in turn extending the platform-testing SDK) with a `persona`
+// option, a bound `smsTemplates` client, `apiAs` for a test that needs a second persona, and
+// `arrange` — the one place a test creates a qc-keyed template through SmsTemplateBuilder and gets
+// retire-based cleanup registered for it, because SMS templates have no delete route (design §7's
+// departure from te-st-02 #02-06: templates are retired, not deleted).
+import { test as base, expect } from '../../../src/shared/fixtures/shared-test';
+import type { Persona } from '../../../src/shared/test-users/catalogue';
+import { SmsTemplateBuilder } from './sms-template-builder';
+import { SmsTemplatesApi, type SmsTemplateDetail } from './sms-templates-api';
+import { SmsTemplateVersionStatus } from './pinned-dev-enums';
 import type { ApiResult } from '@qc/platform-testing';
 
-// Version status values are pinned in contract/enums.ts (observed on dev 2026-11-30): 1 draft,
+// Version status values are pinned in pinned-dev-enums.ts (observed on dev 2026-11-30): 1 draft,
 // 2 published; a retired version drops out of `versions`. Cleanup retires every published one.
 const PUBLISHED_VERSION_STATUS = SmsTemplateVersionStatus.Published;
 
