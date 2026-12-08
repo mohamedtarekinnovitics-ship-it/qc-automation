@@ -1,4 +1,21 @@
 {
-  "refreshed": "2026-11-22",
-  "testCases": []
+  "refreshed": "2026-12-08",
+  "testCases": [
+    {
+      "id": 22363,
+      "title": "SMS Template Editor || [API] Validate CreateSmsTemplate creates an own-level template with its first draft"
+    },
+    {
+      "id": 22364,
+      "title": "SMS Template Editor || [API] Validate SaveSmsTemplateDraft saves the draft in place and does not publish"
+    },
+    {
+      "id": 22365,
+      "title": "SMS Template Editor || [API] Validate PublishSmsTemplate makes the draft the next current version"
+    },
+    {
+      "id": 22373,
+      "title": "SMS Template Editor || [API] Validate the placeholder catalogue offers only Name, Date, Time, Phone, Reference, Amount and Link"
+    }
+  ]
 }
