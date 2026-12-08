@@ -758,6 +758,45 @@ export const AdminNotificationsEmailLayoutsListPostResponse = zod.strictObject({
 /**
  * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
  *
+ * **Upstream:** Core.Notification `POST /api/v1/EmailLayouts/GetRemovedEmailLayoutList`
+ *
+ * Only the entries the caller's own level deleted: a tenant never sees the platform's deleted entries, and the platform never sees a tenant's. A seeded or stand-in entry is never deleted, so never listed. Filters and sorts accept `name`, `type`, `createdAt` and `removedAt`; any other field is a 400.
+ * @summary Lists the headers and footers the caller's own level deleted.
+ */
+export const AdminNotificationsEmailLayoutsRemovedPostResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "pageIndex": zod.int().optional(),
+  "pageSize": zod.int().optional(),
+  "totalCount": zod.int().optional(),
+  "totalPages": zod.int().optional(),
+  "items": zod.array(zod.strictObject({
+  "id": zod.uuid().optional(),
+  "name": zod.string().nullish().describe('Its name in the caller\'s language, else in the platform\'s default language.'),
+  "type": zod.int().optional().describe('The entry type by its stored number (1 header, 2 footer).'),
+  "createdAt": zod.iso.datetime({"offset":true}).optional().describe('When it was created, at the caller\'s offset.'),
+  "removedAt": zod.iso.datetime({"offset":true}).optional().describe('When it was deleted, at the caller\'s offset.')
+}).describe('A header or footer entry the caller\'s own level deleted. No versions, bodies, source or inherited flags, and no "deleted by".')).nullish(),
+  "hasPreviousPage": zod.boolean().optional(),
+  "hasNextPage": zod.boolean().optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+ *
  * **Upstream:** Core.Notification `GET /api/v1/EmailLayouts/GetEmailLayoutById/{id}`
  * @summary Reads one header or footer the caller owns or inherits — an inherited one read-only — with the token for the next save.
  */
@@ -1229,6 +1268,46 @@ export const AdminNotificationsEmailProviderInstancesListPostResponse = zod.stri
 /**
  * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
  *
+ * **Upstream:** Core.Notification `POST /api/v1/EmailProviderInstances/GetRemovedEmailProviderInstanceList`
+ *
+ * Only the instances the caller's own level removed: a tenant never sees the platform's removed instances, and the platform never sees a tenant's. Filters and sorts accept `name`, `providerCode`, `createdAt` and `removedAt`; any other field is a 400. The default order is the latest removal first.
+ * @summary Lists the email provider instances the caller's own level removed.
+ */
+export const AdminNotificationsEmailProviderInstancesRemovedPostResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "pageIndex": zod.int().optional(),
+  "pageSize": zod.int().optional(),
+  "totalCount": zod.int().optional(),
+  "totalPages": zod.int().optional(),
+  "items": zod.array(zod.strictObject({
+  "id": zod.uuid().optional(),
+  "name": zod.string().nullish(),
+  "providerCode": zod.int().optional().describe('The provider by its stored number (1 SMTP, 2 Brevo).'),
+  "channel": zod.int().optional().describe('The channel by its stored number (1 email).'),
+  "createdAt": zod.iso.datetime({"offset":true}).optional().describe('When it was created, at the caller\'s offset.'),
+  "removedAt": zod.iso.datetime({"offset":true}).optional().describe('When it was removed, at the caller\'s offset.')
+}).describe('An email provider instance the caller\'s own level removed. No sender identity, settings, credentials or "removed by".')).nullish(),
+  "hasPreviousPage": zod.boolean().optional(),
+  "hasNextPage": zod.boolean().optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
+ *
  * **Upstream:** Core.Notification `POST /api/v1/EmailProviderInstances/GetEmailProviderInstanceStatuses`
  * @summary Lists the status of every email provider instance the caller owns or inherits.
  */
@@ -1332,10 +1411,12 @@ export const AdminNotificationsEmailProviderInstancesIdImpactGetResponse = zod.s
   "otherInstances": zod.array(zod.strictObject({
   "instanceId": zod.uuid().optional(),
   "name": zod.string().nullish(),
-  "isEnabled": zod.boolean().optional()
+  "isEnabled": zod.boolean().optional(),
+  "isInherited": zod.boolean().optional().describe('True when the instance is inherited from a higher level, false when it is the caller\'s own.')
 })).nullish(),
   "needsNewDefault": zod.boolean().optional(),
-  "leavesChannelWithoutDefault": zod.boolean().optional()
+  "leavesChannelWithoutDefault": zod.boolean().optional(),
+  "isLastWorkingInstance": zod.boolean().optional().describe('True when the instance is the last working one of the channel at its level.')
 }).optional()
 })
 
@@ -1366,6 +1447,51 @@ export const AdminNotificationsEmailProviderInstancesPostResponse = zod.strictOb
   "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
   "code": zod.string().nullish()
 }).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
+ *
+ * **Upstream:** Core.Notification `GET /api/v1/EmailProviderInstances/GetEmailProviderInstanceDetails/{id}`
+ *
+ * An instance the caller does not own (inherited, the platform's private one, another tenant's, removed or unknown) is a 404.
+ * @summary Reads one of the caller's own instances in full, without its credentials.
+ */
+export const AdminNotificationsEmailProviderInstancesIdGetParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const AdminNotificationsEmailProviderInstancesIdGetResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "id": zod.uuid().optional(),
+  "name": zod.string().nullish(),
+  "providerCode": zod.int().optional().describe('The provider by its stored number (1 SMTP, 2 Brevo).'),
+  "channel": zod.int().optional().describe('The channel by its stored number (1 email).'),
+  "fromAddress": zod.string().nullish(),
+  "replyTo": zod.string().nullish(),
+  "repliesGoTo": zod.string().nullish(),
+  "fromNames": zod.array(zod.strictObject({
+  "languageCode": zod.union([zod.literal(1),zod.literal(2),zod.literal(3)]).optional(),
+  "name": zod.string().nullish()
+})).nullish().describe('The sender name per language.'),
+  "settings": zod.record(zod.string(), zod.string().nullable()).nullish(),
+  "isInheritable": zod.boolean().optional(),
+  "isEnabled": zod.boolean().optional(),
+  "createdAt": zod.iso.datetime({"offset":true}).optional().describe('When it was created, at the caller\'s offset.')
+}).optional().describe('One of the caller\'s own email provider instances in full. Never any credential, nor whether credentials are set.')
 })
 
 
@@ -1465,6 +1591,41 @@ export const AdminNotificationsEmailProviderInstancesIdCredentialsPatchResponse 
   "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
   "code": zod.string().nullish()
 }).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
+ *
+ * **Upstream:** Core.Notification `POST /api/v1/EmailProviderInstances/TestEmailProviderInstance/{id}`
+ *
+ * The gateway's answer is the data of a 200, whatever it said: accepted, refused, unreachable or timed out. Until an email gateway is registered the answer is a refused one saying there is no gateway. Tests are limited per instance and per administrator; past the limit the answer is a 409.
+ * @summary Tests one of the caller's own instances with a real send to an address the caller names.
+ */
+export const AdminNotificationsEmailProviderInstancesIdTestPostParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const AdminNotificationsEmailProviderInstancesIdTestPostResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "testId": zod.uuid().optional(),
+  "answer": zod.int().optional().describe('The answer by its stored number: 1 accepted, 2 refused, 3 unreachable, 4 timed out.'),
+  "description": zod.string().nullish().describe('The answer in plain terms, in the administrator\'s language.'),
+  "gatewayReason": zod.string().nullish().describe('The gateway\'s reason for a refusal, as it came back; none otherwise.'),
+  "gatewayReference": zod.string().nullish().describe('The gateway\'s reference for an accepted email, when it gave one.')
+}).optional().describe('What a test send came back with: the gateway\'s answer as it came back, returned as data whatever the gateway said.')
 })
 
 
@@ -2087,6 +2248,38 @@ export const AdminNotificationsEmailRoutingSwitchInheritedPatchResponse = zod.st
 })).nullish()
 }).optional()
 }).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `GET /api/v1/EmailTemplatePlaceholders/GetEmailTemplatePlaceholderCatalogue`
+ * @summary Reads the whole placeholder catalogue, grouped for the picker, marking which placeholders a header or footer may use.
+ */
+export const AdminNotificationsEmailTemplatePlaceholdersCatalogueGetResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.array(zod.strictObject({
+  "name": zod.string().nullish(),
+  "label": zod.string().nullish(),
+  "placeholders": zod.array(zod.strictObject({
+  "name": zod.string().nullish(),
+  "type": zod.int().nullish().describe('The placeholder type by its stored number; none for a company token.'),
+  "label": zod.string().nullish(),
+  "allowedInHeaderFooter": zod.boolean().optional().describe('True when a header or footer entry may use it (the company tokens only).')
+})).nullish()
+})).nullish()
 })
 
 
@@ -5401,6 +5594,46 @@ export const AdminNotificationsSmsProviderInstancesListPostResponse = zod.strict
   "isEffectivelyEnabled": zod.boolean().optional(),
   "createdAt": zod.iso.datetime({"offset":true}).nullish()
 })).nullish(),
+  "hasPreviousPage": zod.boolean().optional(),
+  "hasNextPage": zod.boolean().optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+ *
+ * **Upstream:** Core.Notification `POST /api/v1/SmsProviderInstances/GetRemovedSmsProviderInstanceList`
+ *
+ * Only the instances the caller's own level removed: a tenant never sees the platform's removed instances, and the platform never sees a tenant's. Filters and sorts accept `name`, `providerCode`, `createdAt` and `removedAt`; any other field is a 400. The default order is the latest removal first.
+ * @summary Lists the SMS provider instances the caller's own level removed.
+ */
+export const AdminNotificationsSmsProviderInstancesRemovedPostResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "pageIndex": zod.int().optional(),
+  "pageSize": zod.int().optional(),
+  "totalCount": zod.int().optional(),
+  "totalPages": zod.int().optional(),
+  "items": zod.array(zod.strictObject({
+  "id": zod.uuid().optional(),
+  "name": zod.string().nullish(),
+  "providerCode": zod.int().optional().describe('The provider by its stored number (1 Twilio, 2 Unifonic).'),
+  "channel": zod.int().optional().describe('The channel by its stored number (2 SMS).'),
+  "createdAt": zod.iso.datetime({"offset":true}).optional().describe('When it was created, at the caller\'s offset.'),
+  "removedAt": zod.iso.datetime({"offset":true}).optional().describe('When it was removed, at the caller\'s offset.')
+}).describe('An SMS provider instance the caller\'s own level removed. No sender name, settings, credentials or "removed by".')).nullish(),
   "hasPreviousPage": zod.boolean().optional(),
   "hasNextPage": zod.boolean().optional()
 }).optional()
