@@ -1,0 +1,1211 @@
+# App v1 - the end-user surface of Core.Notification (routes/modules/notification.json) and Core.Storage
+# (routes/modules/storage.json) through the Core API Gateway. Served by every BFF table that declares those modules in
+# Gateway:Modules; GatewayApiDocsTests checks the document and the module tables agree. The admin console's Notification
+# and Storage administration is in admin-v1.yaml.
+openapi: 3.0.3
+
+info:
+  title: App API
+  version: 1.0.0
+  description: |
+    The signed-in end user's own surface, as served through the Core API Gateway: Core.Notification's in-app inbox and
+    Core.Storage's uploads and files.
+
+    **Inbox** routes are the signed-in user's own (`Authorization: Bearer`, own-account). There is no user id in the
+    path. Core.Notification does not check the caller yet (its `[Authorize]` is off), so this gateway check is the only
+    one until it does.
+
+    **Storage** routes are the signed-in user's own too (`Authorization: Bearer`, own-account), and Core.Storage checks
+    the caller again (`[RequiresOwnAccount]`). A service token is refused here; owning services call Storage's gRPC
+    contract on the internal listener. The file's bytes never pass the gateway: `RequestUpload` answers one signed link
+    per part, and the client sends each part straight to the provider before it calls `complete`.
+
+servers:
+  - url: https://core-gateway-dev.dev-innovitics.com
+    description: This gateway
+
+tags:
+  - name: Inbox
+    description: The signed-in user's own in-app inbox
+  - name: 'Storage: Uploads'
+    description: 'Core.Storage - the signed-in user''s uploads: request, progress, complete.'
+  - name: 'Storage: Files'
+    description: 'Core.Storage - the signed-in user''s files: information, previews, read links and access level.'
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/app/v1/notifications/inbox-items/list:
+    post:
+      tags:
+        - 'Inbox'
+      summary: 'Lists a page of the caller''s inbox, newest first, after the cursor when one is given.'
+      operationId: appNotificationsInboxItemsListPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `POST /api/v1/Inbox/GetInboxPage`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification GetInboxPageQuery.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfIPagedListOfInboxItemResponse).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/IPagedListOfInboxItemResponse'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/notifications/inbox-items/summary:
+    get:
+      tags:
+        - 'Inbox'
+      summary: 'Tells the caller''s unread count and where its inbox starts.'
+      operationId: appNotificationsInboxItemsSummaryGet
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `GET /api/v1/Inbox/GetInboxSummary`
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfInboxSummaryResponse).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/InboxSummaryResponse'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/notifications/inbox-items/{id}:
+    get:
+      tags:
+        - 'Inbox'
+      summary: 'Reads one item of the caller''s inbox with its full content, without marking it read.'
+      operationId: appNotificationsInboxItemsIdGet
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `GET /api/v1/Inbox/GetInboxItem/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfInboxItemResponse).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/InboxItemResponse'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+    delete:
+      tags:
+        - 'Inbox'
+      summary: 'Removes one item from the caller''s inbox; the delivery record keeps it.'
+      operationId: appNotificationsInboxItemsIdDelete
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `DELETE /api/v1/Inbox/RemoveInboxItem/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfDeleteResultOfGuid).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/DeleteResultOfGuid'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/notifications/inbox-items/{id}/mark-read:
+    post:
+      tags:
+        - 'Inbox'
+      summary: 'Marks one item of the caller''s inbox read, as when the user opens it.'
+      operationId: appNotificationsInboxItemsIdMarkReadPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `POST /api/v1/Inbox/MarkInboxItemRead/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfUpdateResultOfGuid).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/UpdateResultOfGuid'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/notifications/inbox-items/{id}/mark-unread:
+    post:
+      tags:
+        - 'Inbox'
+      summary: 'Marks one item of the caller''s inbox unread again.'
+      operationId: appNotificationsInboxItemsIdMarkUnreadPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `POST /api/v1/Inbox/MarkInboxItemUnread/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfUpdateResultOfGuid).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/UpdateResultOfGuid'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/notifications/inbox-items/mark-all-read:
+    post:
+      tags:
+        - 'Inbox'
+      summary: 'Marks every item in the caller''s inbox at this moment read.'
+      operationId: appNotificationsInboxItemsMarkAllReadPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own inbox, bearer token.
+
+        **Upstream:** Core.Notification `POST /api/v1/Inbox/MarkAllInboxItemsRead`
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfInboxAllReadResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfInboxAllReadResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/app/v1/storage/uploads:
+    post:
+      tags:
+        - 'Storage: Uploads'
+      summary: 'Requests an upload: the file''s key, its part plan and one signed link per part.'
+      operationId: appStorageUploadsPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Uploads/RequestUpload`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage RequestUploadCommand.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/uploads/{id}:
+    get:
+      tags:
+        - 'Storage: Uploads'
+      summary: 'Shows the parts the provider holds, with fresh links for the missing ones, or the upload''s result.'
+      operationId: appStorageUploadsIdGet
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `GET /api/v1/Uploads/GetUploadProgress/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/uploads/{id}/complete:
+    post:
+      tags:
+        - 'Storage: Uploads'
+      summary: 'Finishes the upload once every part is sent: the parts joined, the file checked and scanned.'
+      operationId: appStorageUploadsIdCompletePost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Uploads/CompleteUpload/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          description: "The finish is still running after the route timeout (15 s): an Azure copy can take up to 5 minutes. It goes on regardless and never makes a second file: read the result with `GET /api/app/v1/storage/uploads/{id}`, or send complete again, which answers `status: finishing` until the finish ends and then its stored result. Empty body."
+  /api/app/v1/storage/files/list:
+    post:
+      tags:
+        - 'Storage: Files'
+      summary: 'Lists the files of a group the caller may see, paged; never their content.'
+      operationId: appStorageFilesListPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Files/GetGroupFileList`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage GetGroupFileListQuery.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/information:
+    post:
+      tags:
+        - 'Storage: Files'
+      summary: 'Gives the information of many files, one answer per file.'
+      operationId: appStorageFilesInformationPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Files/GetFileInformationList`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage GetFileInformationListQuery.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/links:
+    post:
+      tags:
+        - 'Storage: Files'
+      summary: 'Gives read links to many files, one answer per file.'
+      operationId: appStorageFilesLinksPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Files/GetFileLinks`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage GetFileLinksQuery.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/{id}:
+    get:
+      tags:
+        - 'Storage: Files'
+      summary: 'Gives one file''s information; never its content.'
+      operationId: appStorageFilesIdGet
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `GET /api/v1/Files/GetFileInformation/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/{id}/preview:
+    get:
+      tags:
+        - 'Storage: Files'
+      summary: 'Gives a link to a file''s preview image, at the thumbnail size nearest the one asked.'
+      operationId: appStorageFilesIdPreviewGet
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `GET /api/v1/Files/GetFilePreview/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: size
+          in: query
+          required: false
+          description: 'The wanted thumbnail size; the nearest one is given.'
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/{id}/access-level:
+    post:
+      tags:
+        - 'Storage: Files'
+      summary: 'Sets one of the caller''s files public or private.'
+      operationId: appStorageFilesIdAccessLevelPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Files/SetFileAccessLevel/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage SetFileAccessLevelCommand.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+  /api/app/v1/storage/files/{id}/link:
+    post:
+      tags:
+        - 'Storage: Files'
+      summary: 'Gives a read link to one file, straight from the provider, to open in the page or download.'
+      operationId: appStorageFilesIdLinkPost
+      description: |
+        **Own account** (`IdentityOwnAccount`): the signed-in user's own files, bearer token.
+
+        **Upstream:** Core.Storage `POST /api/v1/Files/GetFileLink/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Storage GetFileLinkQuery.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Storage.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          $ref: '#/components/responses/StorageBadRequest'
+        '401':
+          description: No valid bearer token.
+        '403':
+          $ref: '#/components/responses/StorageForbidden'
+        '404':
+          $ref: '#/components/responses/StorageNotFound'
+        '409':
+          $ref: '#/components/responses/StorageConflict'
+        '429':
+          description: Rate limited (`Retry-After`).
+        '500':
+          $ref: '#/components/responses/StorageServerError'
+        '502':
+          $ref: '#/components/responses/StorageUnavailable'
+        '504':
+          $ref: '#/components/responses/StorageUnavailable'
+
+components:
+  schemas:
+    BaseResponse:
+      type: object
+      properties:
+        responseCode:
+          type: integer
+          format: int32
+        responseMessage:
+          type: string
+          nullable: true
+        validationList:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          nullable: true
+        internalCode:
+          type: integer
+          format: int32
+        isSuccess:
+          type: boolean
+          readOnly: true
+        hasValidationErrors:
+          type: boolean
+          readOnly: true
+        timestamp:
+          type: string
+          format: date-time
+        responseData:
+          nullable: true
+      additionalProperties: false
+      description: "The response envelope of Core.Notification and Core.Storage. `responseData` carries the payload of a success; its shape is given per operation."
+    IPagedListOfInboxItemResponse:
+      type: object
+      properties:
+        pageIndex:
+          type: integer
+          format: int32
+          readOnly: true
+        pageSize:
+          type: integer
+          format: int32
+          readOnly: true
+        totalCount:
+          type: integer
+          format: int32
+          readOnly: true
+        totalPages:
+          type: integer
+          format: int32
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxItemResponse'
+          nullable: true
+          readOnly: true
+        hasPreviousPage:
+          type: boolean
+          readOnly: true
+        hasNextPage:
+          type: boolean
+          readOnly: true
+      additionalProperties: false
+    InboxSummaryResponse:
+      type: object
+      properties:
+        unreadCount:
+          type: integer
+          format: int32
+        inboxStartsAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    InboxItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        cursor:
+          type: string
+          nullable: true
+        writtenAt:
+          type: string
+          format: date-time
+        isRead:
+          type: boolean
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        subject:
+          type: string
+          nullable: true
+        body:
+          type: string
+          nullable: true
+        firstButtonLabel:
+          type: string
+          nullable: true
+        secondButtonLabel:
+          type: string
+          nullable: true
+        imageFileId:
+          type: string
+          format: uuid
+          nullable: true
+        imageTargetCode:
+          type: string
+          nullable: true
+        imageLink:
+          type: string
+          nullable: true
+        firstButtonTargetCode:
+          type: string
+          nullable: true
+        firstButtonLink:
+          type: string
+          nullable: true
+        secondButtonTargetCode:
+          type: string
+          nullable: true
+        secondButtonLink:
+          type: string
+          nullable: true
+        closeIcon:
+          type: boolean
+        dismissOnTap:
+          type: boolean
+        imageDestinationAvailable:
+          type: boolean
+        firstButtonAvailable:
+          type: boolean
+        secondButtonAvailable:
+          type: boolean
+      additionalProperties: false
+    DeleteResultOfGuid:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+          nullable: true
+        success:
+          type: boolean
+        category:
+          $ref: '#/components/schemas/FailureCategory'
+        code:
+          type: string
+          nullable: true
+      additionalProperties: false
+    UpdateResultOfGuid:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+          nullable: true
+        success:
+          type: boolean
+        category:
+          $ref: '#/components/schemas/FailureCategory'
+        code:
+          type: string
+          nullable: true
+      additionalProperties: false
+    OperationResultOfInboxAllReadResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        category:
+          $ref: '#/components/schemas/FailureCategory'
+        code:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/InboxAllReadResult'
+      additionalProperties: false
+    ValidationError:
+      type: object
+      properties:
+        fieldName:
+          type: string
+          nullable: true
+        validationMessage:
+          type: string
+          nullable: true
+        page:
+          type: string
+          nullable: true
+        errorCode:
+          type: string
+          nullable: true
+      additionalProperties: false
+    FailureCategory:
+      enum:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+      type: integer
+      format: int32
+    InboxAllReadResult:
+      type: object
+      properties:
+        markedCount:
+          type: integer
+          format: int32
+        readAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    NotificationBadRequest:
+      description: "Core.Notification refused the request (400): a validation failure lists each field in `validationList`; a business refusal is a failed envelope in `responseData` (`category` 0 or 1, `code` says why). Messages follow `Accept-Language`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            ValidationFailed:
+              summary: "Validation: one entry per failed field."
+              value:
+                responseCode: 400
+                responseMessage: "Validation Errors"
+                validationList:
+                  - fieldName: Name
+                    validationMessage: "Enter the provider instance's name."
+                    page: null
+                    errorCode: NotEmptyValidator
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: true
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData: null
+    NotificationForbidden:
+      description: "Forbidden (403). The gateway refused it with an empty body: the token is not a signed-in user's own account. Or Core.Notification refused the caller: the `BaseResponse` below."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            NotificationRefused:
+              summary: "Core.Notification refused the caller: a failed envelope, `category` 3 (Forbidden)."
+              value:
+                responseCode: 403
+                responseMessage: "Only the platform can turn a channel's inheritance on or off."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData:
+                  success: false
+                  message: "Only the platform can turn a channel's inheritance on or off."
+                  category: 3
+                  code: PlatformOnly
+                  data: null
+    NotificationNotFound:
+      description: "Core.Notification has no such item for the caller (404). A read by id answers `responseData: null`; a command answers its failed envelope (`category` 2)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            QueryById:
+              summary: "A read by id that finds nothing."
+              value:
+                responseCode: 404
+                responseMessage: "The SMS provider was not found."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData: null
+            Command:
+              summary: "A command on an item that does not exist: a failed envelope, `category` 2 (NotFound)."
+              value:
+                responseCode: 404
+                responseMessage: "The SMS provider was not found."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData:
+                  id: "01a1069d-f10b-7a1d-8f23-bef1dab626d6"
+                  message: "The SMS provider was not found."
+                  success: false
+                  category: 2
+                  code: SmsProviderInstanceNotFound
+    NotificationConflict:
+      description: "Core.Notification refused the change because of the item's current state (409): a failed envelope, `category` 4 (Conflict); `code` says why. A stale `If-Match` token answers this too, and nothing is saved."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            Conflict:
+              summary: "The item is already in the asked state."
+              value:
+                responseCode: 409
+                responseMessage: "The SMS provider is already disabled."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData:
+                  id: "01a1069d-f10b-7a1d-8f23-bef1dab626d6"
+                  message: "The SMS provider is already disabled."
+                  success: false
+                  category: 4
+                  code: SmsProviderInstanceAlreadyDisabled
+    NotificationServerError:
+      description: "Unexpected failure inside Core.Notification (500). The message is fixed; the detail is only in its logs."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            ServerError:
+              summary: "Unexpected failure."
+              value:
+                responseCode: 500
+                responseMessage: "An unexpected error occurred. Please try again or contact support."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-17T09:15:00Z"
+                responseData: null
+    NotificationUnavailable:
+      description: "The gateway could not reach Core.Notification (502) or it did not answer within the route timeout (504). Empty body."
+    StorageBadRequest:
+      description: "Core.Storage refused the request (400): a validation failure lists each field in `validationList` - a missing or malformed `If-Match` is the entry `If-Match` (Core.SDKs 4.7 text); a business refusal is a failed envelope in `responseData` (`category` 0 or 1, `code` says why). Messages follow `Accept-Language`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            IfMatchMissing:
+              summary: "An edit sent without `If-Match`."
+              value:
+                responseCode: 400
+                responseMessage: "Validation Errors"
+                validationList:
+                  - fieldName: If-Match
+                    validationMessage: "Send the record's version in the If-Match header: the version value from your last read of it."
+                    page: null
+                    errorCode: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: true
+                timestamp: "2026-11-25T09:15:00Z"
+                responseData: null
+    StorageForbidden:
+      description: "Forbidden (403). The gateway refused it with an empty body: a service token, or a token without the caller's own account. Or Core.Storage refused the caller: the `BaseResponse` below (`category` 3, `code` says why)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            StorageRefused:
+              summary: "Core.Storage refused the caller: a failed envelope, `category` 3 (Forbidden)."
+              value:
+                responseCode: 403
+                responseMessage: "This instance is inherited from the platform and is read-only for you."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-25T09:15:00Z"
+                responseData:
+                  id: "6f1d2c1e-0000-4000-8000-000000000001"
+                  success: false
+                  message: "This instance is inherited from the platform and is read-only for you."
+                  category: 3
+                  code: ProviderInstanceInherited
+    StorageNotFound:
+      description: "Core.Storage has no such item for the caller (404). A read by id answers `responseData: null`; a command answers its failed envelope (`category` 2, `code` says why)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+    StorageConflict:
+      description: "Core.Storage refused the change because of the item's current state (409): a failed envelope, `category` 4 (Conflict); `code` says why. A stale `If-Match` answers `ConcurrencyConflict`, and nothing is saved."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+          examples:
+            StaleVersion:
+              summary: "The item changed since it was read."
+              value:
+                responseCode: 409
+                responseMessage: "The instance changed since you opened it. Open it again and retry."
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: "2026-11-25T09:15:00Z"
+                responseData:
+                  id: "6f1d2c1e-0000-4000-8000-000000000001"
+                  success: false
+                  message: "The instance changed since you opened it. Open it again and retry."
+                  category: 4
+                  code: ConcurrencyConflict
+    StorageServerError:
+      description: "Unexpected failure inside Core.Storage (500). The message is fixed; the detail is only in its logs."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BaseResponse'
+    StorageUnavailable:
+      description: "The gateway could not reach Core.Storage (502) or it did not answer within the route timeout (504). Empty body."

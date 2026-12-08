@@ -31,6 +31,8 @@ export const test = base.extend<PlatformTestFixtures, PlatformWorkerFixtures>({
         openApiPath: platformOptions.openApiPath,
         consoles: platformOptions.consoles,
         platformTesting: platformOptions,
+        appOpenApiPath: platformOptions.appOpenApiPath,
+        coreGatewayBaseUrl: platformOptions.coreGatewayBaseUrl,
       };
       await use(settings);
     },

@@ -29,11 +29,17 @@ const consolesSchema = z.strictObject({
 const rawSettingsSchema = z.strictObject({
   openApiPath: z.string(),
   consoles: consolesSchema,
+  // The app-v1 spec (end-user routes, e.g. the inbox) is served by the Gateway itself, not by a
+  // console host, so it gets its own path + base URL rather than reusing `consoles`/`openApiPath`.
+  appOpenApiPath: z.string(),
+  coreGatewayBaseUrl: z.string(),
 });
 
 export type PlatformOptions = {
   consoles: z.infer<typeof consolesSchema>;
   openApiPath: string;
+  appOpenApiPath: string;
+  coreGatewayBaseUrl: string;
 };
 
 export type QcRunSettings = {
@@ -41,6 +47,8 @@ export type QcRunSettings = {
   openApiPath: string;
   consoles: z.infer<typeof consolesSchema>;
   platformTesting: PlatformOptions;
+  appOpenApiPath: string;
+  coreGatewayBaseUrl: string;
 };
 
 const DEFAULT_CONFIG_DIR = join(__dirname, '../../../config');
@@ -110,6 +118,8 @@ export function loadAndValidate(
   const platformTesting: PlatformOptions = {
     consoles: parsed.consoles,
     openApiPath: parsed.openApiPath,
+    appOpenApiPath: parsed.appOpenApiPath,
+    coreGatewayBaseUrl: parsed.coreGatewayBaseUrl,
   };
 
   return {
@@ -117,6 +127,8 @@ export function loadAndValidate(
     openApiPath: parsed.openApiPath,
     consoles: parsed.consoles,
     platformTesting,
+    appOpenApiPath: parsed.appOpenApiPath,
+    coreGatewayBaseUrl: parsed.coreGatewayBaseUrl,
   };
 }
 

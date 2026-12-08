@@ -9,6 +9,8 @@ import { consoleFor, loadAndValidate, runMeta } from '../../src/shared/config/qc
 
 const DEV_LAYER = {
   openApiPath: '/openapi/admin-v1.yaml',
+  appOpenApiPath: '/openapi/app-v1.yaml',
+  coreGatewayBaseUrl: 'https://core-gateway-dev.dev-innovitics.com',
   consoles: {
     platform: { baseUrl: 'https://admin-console.dev-innovitics.com' },
     tenants: [
