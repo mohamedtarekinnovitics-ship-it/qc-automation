@@ -256,4 +256,79 @@ test.describe('SMS Template Editor', () => {
       expect(englishText(draftEntry?.texts)).toBe(longText);
     },
   );
+
+  test(
+    'SMS Template Editor || [API] Validate an undeclared placeholder in the text is refused and named',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      test.info().annotations.push({
+        type: 'product-gap',
+        description:
+          'Dev (2026-12-09) refuses with 400 but returns no validationList and no error code; the token is named ' +
+          'only in responseMessage. Mohamed chose to check that responseMessage names the token {Name} (the variable part only).',
+      });
+      const draft = await arrange.draftTemplate();
+      const id = draft.id;
+      if (!id) throw new Error('draftTemplate: no id');
+      const body: SaveSmsTemplateDraftRequest = {
+        ...withEnglishText(draftFrom(draft), 'Hello {Name}, your code is ready.'),
+        tokens: [],
+      };
+
+      const save = await smsTemplates.saveDraft(id, body, draft.version!);
+      expect(save.httpStatus).toBe(400);
+      expect(save.envelope?.isSuccess).toBe(false);
+      expect(save.envelope?.responseMessage ?? '').toContain('{Name}');
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a missing default-language name is refused',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-09): the save returns 200 and silently keeps the old default-language name.',
+      );
+      const draft = await arrange.draftTemplate();
+      const id = draft.id;
+      if (!id) throw new Error('draftTemplate: no id');
+      const base = draftFrom(draft);
+      const otherLanguageOnly = base.names.filter((n) => n.language !== draft.defaultLanguage);
+
+      const save = await smsTemplates.saveDraft(id, { ...base, names: otherLanguageOnly }, draft.version!);
+      expect(save.httpStatus).toBe(400);
+      expect(save).toHaveValidationError('names');
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate draftLanguagesMissingText lists Arabic when only English text is saved, and publishing is refused',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-09): draftLanguagesMissingText lists Arabic, but publishing still succeeds with 200.',
+      );
+      const draft = await arrange.draftTemplate();
+      const id = draft.id;
+      if (!id) throw new Error('draftTemplate: no id');
+      const base = draftFrom(draft);
+
+      const save = await smsTemplates.saveDraft(
+        id,
+        { ...base, texts: base.texts.filter((t) => t.language === Language.English) },
+        draft.version!,
+      );
+      expect(save).toBeSuccess();
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      expect(after.data?.draftLanguagesMissingText ?? []).toContain(Language.Arabic);
+
+      const publish = await smsTemplates.publish(id, after.data!.version!);
+      expect(publish.httpStatus).toBe(400);
+      expect(publish.envelope?.validationList ?? []).not.toHaveLength(0);
+    },
+  );
 });

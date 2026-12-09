@@ -32,6 +32,18 @@
     {
       "id": 22372,
       "title": "SMS Template Editor || [API] Validate a text longer than one part returns a warning and the draft is saved"
+    },
+    {
+      "id": 22367,
+      "title": "SMS Template Editor || [API] Validate an undeclared placeholder in the text is refused and named"
+    },
+    {
+      "id": 22368,
+      "title": "SMS Template Editor || [API] Validate a missing default-language name is refused"
+    },
+    {
+      "id": 22370,
+      "title": "SMS Template Editor || [API] Validate draftLanguagesMissingText lists Arabic when only English text is saved, and publishing is refused"
     }
   ]
 }
