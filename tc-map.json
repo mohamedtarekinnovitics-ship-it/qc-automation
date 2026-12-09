@@ -1,5 +1,5 @@
 {
-  "refreshed": "2026-12-08",
+  "refreshed": "2026-12-09",
   "testCases": [
     {
       "id": 22363,
@@ -16,6 +16,22 @@
     {
       "id": 22373,
       "title": "SMS Template Editor || [API] Validate the placeholder catalogue offers only Name, Date, Time, Phone, Reference, Amount and Link"
+    },
+    {
+      "id": 22366,
+      "title": "SMS Template Editor || [API] Validate publishing with no draft is refused"
+    },
+    {
+      "id": 18691,
+      "title": "SMS Template Editor || [API] Validate a draft save with an out-of-date If-Match token is refused with 409 and nothing changes"
+    },
+    {
+      "id": 22369,
+      "title": "SMS Template Editor || [API] Validate a name over 100 characters is refused, and exactly 100 characters is accepted"
+    },
+    {
+      "id": 22372,
+      "title": "SMS Template Editor || [API] Validate a text longer than one part returns a warning and the draft is saved"
     }
   ]
 }

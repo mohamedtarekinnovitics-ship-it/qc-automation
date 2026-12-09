@@ -8,4 +8,7 @@ export const errorCatalogue: Record<string, ErrorCatalogueEntry> = {
   PlatformOnly: { httpStatus: 403, category: 3 },
   SmsProviderInstanceNotFound: { httpStatus: 404, category: 2 },
   SmsProviderInstanceAlreadyDisabled: { httpStatus: 409, category: 4 },
+  // Observed on dev 2026-12-09 (Task 12 probe).
+  SmsTemplateNoDraft: { httpStatus: 409, category: 4 },
+  ConcurrencyConflict: { httpStatus: 409, category: 4 },
 };

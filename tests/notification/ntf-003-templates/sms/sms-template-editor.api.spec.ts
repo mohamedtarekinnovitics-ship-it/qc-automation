@@ -1,5 +1,6 @@
-// tests/notification/ntf-003-templates/sms/sms-template-editor.api.spec.ts: Phase 1 Task 11 — the
-// 4 "SMS Template Editor || [API]" happy-path cases (ADO 22363, 22364, 22365, 22373). Arranges
+// tests/notification/ntf-003-templates/sms/sms-template-editor.api.spec.ts: Phase 1 Tasks 11-12 —
+// the "SMS Template Editor || [API]" happy paths (ADO 22363, 22364, 22365, 22373) and refusals
+// (22366, 18691, 22369, 22372; error codes observed on dev 2026-12-09). Arranges
 // through `arrange` (own-data-only, retire-based cleanup, design §6.7), acts through the typed
 // `smsTemplates` client, and asserts only on status/code/validationList per the project's rule
 // against asserting response copy.
@@ -155,6 +156,104 @@ test.describe('SMS Template Editor', () => {
         expect(placeholder.label ?? null).not.toBeNull();
         expect(placeholder.editorLength ?? null).not.toBeNull();
       }
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate publishing with no draft is refused',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      const published = await arrange.publishedTemplate();
+      const id = published.id;
+      if (!id) throw new Error('publishedTemplate: no id');
+
+      const republish = await smsTemplates.publish(id, published.version!);
+      expect(republish).toBeCatalogueError('SmsTemplateNoDraft');
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      expect(after.data?.currentVersion).toBe(published.currentVersion);
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a draft save with an out-of-date If-Match token is refused with 409 and nothing changes',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      const published = await arrange.publishedTemplate();
+      const id = published.id;
+      if (!id) throw new Error('publishedTemplate: no id');
+      const staleToken = published.version!;
+
+      const saveA = await smsTemplates.saveDraft(
+        id,
+        withEnglishText(draftFrom(published), 'qc automation text A'),
+        staleToken,
+      );
+      expect(saveA).toBeSuccess();
+
+      const staleSave = await smsTemplates.saveDraft(
+        id,
+        withEnglishText(draftFrom(published), 'qc automation text B'),
+        staleToken,
+      );
+      expect(staleSave).toBeCatalogueError('ConcurrencyConflict');
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      const draftEntry = (after.data?.versions ?? []).find((v) => v.number === after.data?.draftVersion);
+      expect(englishText(draftEntry?.texts)).toBe('qc automation text A');
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a name over 100 characters is refused, and exactly 100 characters is accepted',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      const draft = await arrange.draftTemplate();
+      const id = draft.id;
+      if (!id) throw new Error('draftTemplate: no id');
+      const base = draftFrom(draft);
+      // Our call: the boundary names are not qc-prefixed; the template's key is, which keeps it traceable.
+      const withEnglishName = (name: string): SaveSmsTemplateDraftRequest => ({
+        ...base,
+        names: base.names.map((n) => (n.language === Language.English ? { ...n, name } : n)),
+      });
+
+      const over = await smsTemplates.saveDraft(id, withEnglishName('x'.repeat(101)), draft.version!);
+      expect(over.httpStatus).toBe(400);
+      expect(over).toHaveValidationError('names', 'PredicateValidator');
+
+      const afterOver = await smsTemplates.get(id);
+      expect(afterOver).toBeSuccess();
+      expect(afterOver.data?.version).toBe(draft.version);
+
+      const exact = await smsTemplates.saveDraft(id, withEnglishName('x'.repeat(100)), draft.version!);
+      expect(exact).toBeSuccess();
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a text longer than one part returns a warning and the draft is saved',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      const draft = await arrange.draftTemplate();
+      const id = draft.id;
+      if (!id) throw new Error('draftTemplate: no id');
+      const longText = 'A'.repeat(161);
+
+      const save = await smsTemplates.saveDraft(id, withEnglishText(draftFrom(draft), longText), draft.version!);
+      expect(save).toBeSuccess();
+      const warnings = save.data?.warnings ?? [];
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0].code).toBe('TextOverOnePart');
+      expect(warnings[0].field ?? null).not.toBeNull();
+      expect(warnings[0].message ?? null).not.toBeNull();
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      const draftEntry = (after.data?.versions ?? []).find((v) => v.number === after.data?.draftVersion);
+      expect(englishText(draftEntry?.texts)).toBe(longText);
     },
   );
 });
