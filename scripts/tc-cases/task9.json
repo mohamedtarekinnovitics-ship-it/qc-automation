@@ -1,0 +1,8 @@
+[
+  { "id": 14835, "title": "SMS Template Editor || Validate the missing default-language name message in Arabic (RTL)" },
+  { "id": 22389, "title": "SMS Template Editor || Validate the over-one-part warning in Arabic (RTL)" },
+  { "id": 22388, "title": "SMS Template Editor || Validate the text-required-before-publishing message in Arabic (RTL)" },
+  { "id": 22387, "title": "SMS Template Editor || Validate the undeclared-placeholder message in Arabic (RTL)" },
+  { "id": 14825, "title": "SMS Template Editor || Validate the preview in Arabic (RTL)" },
+  { "id": 22390, "title": "SMS Template Editor || Validate the inherited-template refusal message in Arabic (RTL)" }
+]

@@ -360,6 +360,54 @@
     {
       "id": 18703,
       "title": "SMS Template Inheritance || Validate a tenant that sent the template recently can disable it once its own published template with the same key exists (BR-05)"
+    },
+    {
+      "id": 18505,
+      "title": "SMS Template Inheritance || Validate editing an inherited template is refused in Arabic (S3)"
+    },
+    {
+      "id": 19050,
+      "title": "SMS Template Inheritance || Validate disabling a recently sent inherited template is refused in Arabic (S4)"
+    },
+    {
+      "id": 19051,
+      "title": "SMS Template Inheritance || Validate disabling the system sign-in code template is refused in Arabic (S6)"
+    },
+    {
+      "id": 19052,
+      "title": "SMS Template Inheritance || Validate making a required placeholder optional is refused in Arabic (S7)"
+    },
+    {
+      "id": 19053,
+      "title": "SMS Template Inheritance || Validate changing the sharing setting is refused in Arabic (BR-08)"
+    },
+    {
+      "id": 25165,
+      "title": "SMS Template Catalogue || Validate the catalogue messages in Arabic (RTL)"
+    },
+    {
+      "id": 14835,
+      "title": "SMS Template Editor || Validate the missing default-language name message in Arabic (RTL)"
+    },
+    {
+      "id": 22389,
+      "title": "SMS Template Editor || Validate the over-one-part warning in Arabic (RTL)"
+    },
+    {
+      "id": 22388,
+      "title": "SMS Template Editor || Validate the text-required-before-publishing message in Arabic (RTL)"
+    },
+    {
+      "id": 22387,
+      "title": "SMS Template Editor || Validate the undeclared-placeholder message in Arabic (RTL)"
+    },
+    {
+      "id": 14825,
+      "title": "SMS Template Editor || Validate the preview in Arabic (RTL)"
+    },
+    {
+      "id": 22390,
+      "title": "SMS Template Editor || Validate the inherited-template refusal message in Arabic (RTL)"
     }
   ]
 }

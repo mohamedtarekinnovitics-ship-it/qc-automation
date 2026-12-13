@@ -1,0 +1,8 @@
+[
+  { "id": 18505, "title": "SMS Template Inheritance || Validate editing an inherited template is refused in Arabic (S3)" },
+  { "id": 19050, "title": "SMS Template Inheritance || Validate disabling a recently sent inherited template is refused in Arabic (S4)" },
+  { "id": 19051, "title": "SMS Template Inheritance || Validate disabling the system sign-in code template is refused in Arabic (S6)" },
+  { "id": 19052, "title": "SMS Template Inheritance || Validate making a required placeholder optional is refused in Arabic (S7)" },
+  { "id": 19053, "title": "SMS Template Inheritance || Validate changing the sharing setting is refused in Arabic (BR-08)" },
+  { "id": 25165, "title": "SMS Template Catalogue || Validate the catalogue messages in Arabic (RTL)" }
+]

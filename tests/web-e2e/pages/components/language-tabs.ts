@@ -7,11 +7,17 @@ import type { Locator } from '@playwright/test';
 
 export type Language = 'English' | 'Arabic';
 
+// The tab names follow the app language: "English"/"Arabic" or "الإنجليزية"/"العربية" (dev 2026-12-14).
+const TAB_NAME: Record<Language, RegExp> = {
+  English: /^(English|الإنجليزية)$/,
+  Arabic: /^(Arabic|العربية)$/,
+};
+
 export class LanguageTabs {
   constructor(private readonly root: Locator) {}
 
   async select(lang: Language): Promise<void> {
-    await this.root.getByRole('radio', { name: lang }).click();
+    await this.root.getByRole('radio', { name: TAB_NAME[lang] }).click();
   }
 
   selected(): Locator {

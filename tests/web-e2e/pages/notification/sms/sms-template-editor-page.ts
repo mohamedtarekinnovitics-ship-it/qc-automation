@@ -23,18 +23,24 @@ export class SmsTemplateEditorPage {
   readonly parametersButton: Locator;
   readonly errorState: Locator;
   readonly retryButton: Locator;
+  // Task 9: the editor's own landmark, for a computed-`direction` check (no stable data-testid on
+  // the outer form, but `role="main"` is confirmed stable — the same handle `errorState` already
+  // scopes to).
+  readonly root: Locator;
 
   constructor(private readonly page: Page) {
     // Both fields have accessible names on dev since 2026-12-13 (Task 14 probe), which clears the
     // Task 10 locator debt for them.
-    this.nameInput = page.getByRole('textbox', { name: 'Template Name' });
-    this.messageInput = page.getByRole('textbox', { name: 'Message body' });
+    // Names accept the English and the Arabic label (Arabic UI seen on dev 2026-12-14), so the same
+    // page object works after the app language is switched (Task 9 RTL cases).
+    this.nameInput = page.getByRole('textbox', { name: /Template Name|اسم القالب/ });
+    this.messageInput = page.getByRole('textbox', { name: /Message body|نص الرسالة/ });
 
     // Locator-debt: the Preview card has no role or data-testid at all, just plain <div>s. Scoped
     // by its "Preview" heading text, which is the only stable handle currently available.
     this.preview = page
       .locator('div')
-      .filter({ has: page.getByText('Preview', { exact: true }) })
+      .filter({ has: page.getByText(/^(Preview|المعاينة)$/) })
       .last();
 
     // role="alert" is a real, stable role here (confirmed in the SPA walk) — no FE ask needed.
@@ -49,21 +55,22 @@ export class SmsTemplateEditorPage {
     // this CSS class is the best available handle (spa-navigation-notes.md).
     this.formError = page.locator('.ant-form-item-explain-error');
 
-    this.languageTabs = new LanguageTabs(page.getByRole('radiogroup', { name: 'Language' }));
+    this.languageTabs = new LanguageTabs(page.getByRole('radiogroup', { name: /Language|اللغة/ }));
     // Rest-of-Phase-1 Task 5 probe (dev 2026-12-13): on an unchanged published version, Save as
     // draft and Publish are not rendered at all (not disabled); they appear after the first change.
     // Publish has no confirmation dialog; it shows a success toast and returns to the list.
-    this.saveAsDraftButton = page.getByRole('button', { name: 'Save as draft', exact: true });
-    this.publishButton = page.getByRole('button', { name: 'Publish', exact: true });
+    this.saveAsDraftButton = page.getByRole('button', { name: /^(Save as draft|حفظ كمسودة)$/ });
+    this.publishButton = page.getByRole('button', { name: /^(Publish|نشر)$/ });
     // The header also has a "More actions" button; the editor's own is inside <main>. Its menu
     // holds "Retire" (the only item on 2026-12-13).
     this.moreActions = page.getByRole('main').getByRole('button', { name: 'More actions' });
-    this.parametersButton = page.getByRole('button', { name: 'Parameters' });
+    this.parametersButton = page.getByRole('button', { name: /Parameters|المتغيرات/ });
     // Rest-of-Phase-1 Task 8 probe (dev 2026-12-13): the editor has NO load-error state today: opened
     // offline it shows an empty "New SMS Template" form (Bug 7). These locators follow TC 14917
     // ("Check your connection and try again" + Retry) and are unconfirmed until the UI exists.
     this.errorState = page.getByRole('main').getByRole('alert');
     this.retryButton = page.getByRole('button', { name: /retry/i });
+    this.root = page.getByRole('main');
   }
 
   // Deep link: `/notifications/sms/templates/{id}/versions/{version}/edit`. `version` defaults to
@@ -76,11 +83,11 @@ export class SmsTemplateEditorPage {
   }
 
   async saveAsDraft(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Save as draft' }).click();
+    await this.saveAsDraftButton.click();
   }
 
   async publish(): Promise<void> {
-    await this.page.getByRole('button', { name: 'Publish' }).click();
+    await this.publishButton.click();
   }
 
   async openPlaceholders(): Promise<PlaceholderPicker> {
