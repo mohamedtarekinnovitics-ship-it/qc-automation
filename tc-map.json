@@ -192,6 +192,18 @@
     {
       "id": 14832,
       "title": "SMS Template Editor || Validate retiring from the Status toggle in the Templates list"
+    },
+    {
+      "id": 14829,
+      "title": "SMS Template Editor || Validate the template name is required"
+    },
+    {
+      "id": 14821,
+      "title": "SMS Template Editor || Validate an undeclared placeholder blocks saving"
+    },
+    {
+      "id": 14823,
+      "title": "SMS Template Editor || Validate the form is plain text only, with no subject, header, footer or formatting"
     }
   ]
 }

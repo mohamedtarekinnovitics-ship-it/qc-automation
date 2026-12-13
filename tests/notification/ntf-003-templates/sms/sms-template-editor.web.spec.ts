@@ -262,4 +262,76 @@ test.describe('SMS Template Editor', () => {
       await expect.poll(async () => draftText((await smsTemplates.get(system!.id!)).data, Language.English)).toBe(newText);
     },
   );
+
+  // Rest-of-Phase-1 Task 6 (dev 2026-12-13): an empty name shows an Ant form error on save; an
+  // undeclared token shows a role="alert" under the message box naming the token; typed or pasted
+  // HTML stays plain text (the preview renders it as text, and a clipboard paste keeps text/plain).
+  test(
+    'SMS Template Editor || Validate the template name is required',
+    { tag: ['@regression', '@web', '@error-paths'] },
+    async ({ page, arrange, smsTemplates }) => {
+      const draft = await arrange.draftTemplate();
+      const name = englishName(draft);
+      const editor = new SmsTemplateEditorPage(page);
+      await editor.open(draft.id!, name);
+      await editor.nameInput.fill('');
+      await editor.saveAsDraft();
+      await expect(editor.formError).toBeVisible();
+
+      const after = await smsTemplates.get(draft.id!);
+      expect(englishName(after.data!)).toBe(name);
+    },
+  );
+
+  test(
+    'SMS Template Editor || Validate an undeclared placeholder blocks saving',
+    { tag: ['@regression', '@web', '@error-paths'] },
+    async ({ page, arrange, smsTemplates }) => {
+      const draft = await arrange.draftTemplate();
+      const before = draftText(draft, Language.English);
+      const editor = new SmsTemplateEditorPage(page);
+      await editor.open(draft.id!, englishName(draft));
+      await editor.messageInput.fill('Hi {coupon_code}');
+      await editor.saveAsDraft();
+      await expect(new Toast(page).error.or(editor.messageAlert).filter({ hasText: 'coupon_code' })).toBeVisible();
+
+      const after = await smsTemplates.get(draft.id!);
+      expect(draftText(after.data, Language.English)).toBe(before);
+    },
+  );
+
+  test(
+    'SMS Template Editor || Validate the form is plain text only, with no subject, header, footer or formatting',
+    { tag: ['@regression', '@web'] },
+    async ({ page, context, arrange }) => {
+      const draft = await arrange.draftTemplate();
+      const editor = new SmsTemplateEditorPage(page);
+      await editor.open(draft.id!, englishName(draft));
+      await expect(editor.messageInput).toBeVisible();
+      const main = page.getByRole('main');
+      await expect(main.getByRole('textbox')).toHaveCount(2);
+      await expect(main.getByRole('button', { name: /bold|italic|underline|format/i })).toHaveCount(0);
+
+      // Typed markup stays text: the preview shows it literally and builds no elements from it.
+      await editor.messageInput.fill('Hi <b>qcbold</b> <img src="qc-x"> {customer_name}');
+      await expect(page.getByText('<b>qcbold</b>', { exact: false }).last()).toBeVisible();
+      await expect(page.locator('b', { hasText: 'qcbold' })).toHaveCount(0);
+      await expect(page.locator('img[src="qc-x"]')).toHaveCount(0);
+
+      // A rich paste keeps only the plain text.
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await editor.messageInput.fill('');
+      await page.evaluate(async () => {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob(['<b>Hi</b>'], { type: 'text/html' }),
+            'text/plain': new Blob(['Hi'], { type: 'text/plain' }),
+          }),
+        ]);
+      });
+      await editor.messageInput.focus();
+      await page.keyboard.press('Control+V');
+      await expect(editor.messageInput).toHaveValue('Hi');
+    },
+  );
 });
