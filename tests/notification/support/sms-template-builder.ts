@@ -48,6 +48,12 @@ export class SmsTemplateBuilder extends Builder<CreateSmsTemplateRequest> {
     };
   }
 
+  // For key-rule cases (duplicate, length boundary, reserved prefix). A key a test expects to be
+  // created must still carry the qc marker (use qcKey or build from it).
+  withKey(key: string): this {
+    return this.set('key', key);
+  }
+
   // Replaces this language's name (or adds it, if it wasn't already present).
   withName(lang: LanguageCode, name: string): this {
     const names = this.current.names.filter((entry) => entry.language !== lang);

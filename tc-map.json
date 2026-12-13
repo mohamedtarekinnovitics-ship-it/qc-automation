@@ -88,6 +88,34 @@
     {
       "id": 18562,
       "title": "SMS Template Editor || Validate the platform can edit a system template's text"
+    },
+    {
+      "id": 18434,
+      "title": "SMS Template Model || [API] Validate a duplicate key in the same channel and level is refused, and allowed in another channel"
+    },
+    {
+      "id": 18430,
+      "title": "SMS Template Model || [API] Validate a template save is checked against its declared placeholders and language texts"
+    },
+    {
+      "id": 18438,
+      "title": "SMS Template Model || [API] Validate an invalid placeholder name, unknown type or duplicate is refused"
+    },
+    {
+      "id": 18437,
+      "title": "SMS Template Model || [API] Validate each placeholder of a template shows its name, type and whether it is required (S3)"
+    },
+    {
+      "id": 18451,
+      "title": "SMS Template Model || [API] Validate omitting an optional placeholder is valid"
+    },
+    {
+      "id": 24864,
+      "title": "SMS Template Model || [API] Validate the key and placeholder name length limits at the boundary"
+    },
+    {
+      "id": 18436,
+      "title": "SMS Template Model || [API] Validate the key format and the reserved system. prefix"
     }
   ]
 }

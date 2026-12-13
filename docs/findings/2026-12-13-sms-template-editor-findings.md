@@ -96,18 +96,41 @@ not declare. …". A client cannot tell which field failed without reading the m
 
 ---
 
-## Test data missing on dev (TC 22371, 22374, 18562)
+## Correction: the inherited and system test data does exist (TC 22371, 22374, 18562)
 
-Dev has **no inherited** and **no system** SMS template, on the platform or on tenant-a (checked
-2026-12-13: 57 platform and 71 tenant-a templates, none with `isInherited` or `isSystem`).
+**Earlier version of this file was wrong.** It said dev has no inherited and no system SMS template.
+The automation's list call sent `pageNumber`, which dev ignores (it pages on `pageIndex`), so only
+page 1 was ever read. Fixed 2026-12-13. Reading every page:
 
-- **22371** (saving an inherited template is refused): skips. Its refusal status and code are not
-  pinned yet.
-- **22374** (tenant replaces an inherited system template): written, tagged `@shared-state`,
-  never run.
-- **18562** (platform edits a system template's text): written, tagged `@shared-state`, never run.
+- **tenant-a** inherits 3 system templates: `system.password-reset`, `system.registration-code`,
+  `system.sign-in-code`. It also owns a replacement of `system.registration-code` (someone already
+  ran replace-system on it).
+- **platform** owns the same 3 system templates.
 
-**Needed:** a system SMS template seeded on the platform, inherited by tenant-a.
+22371 is now tagged `@shared-state` until Mohamed decides it may run (a wrong accept would change a
+shared template). 22374 and 18562 stay `@shared-state`.
+
+---
+
+## Bug 3: a placeholder not in the catalogue, or with the wrong type, is accepted (TC 18438)
+
+**Severity:** Major. **Test:** `sms-template-model.api.spec.ts`, marked `test.fixme`.
+
+**Expected (TC 18438):** `400` naming the unknown placeholder, and `400` naming the type mismatch.
+
+**Actual (dev 2026-12-13):** creating a template with token `qc_not_in_catalogue`, or with
+`customer_name` of type 8 (Link) instead of 2 (Name), answers `200`. Only a token declared twice is
+refused (`400`, `Tokens`, `PredicateValidator`).
+
+---
+
+## Pinned codes (2026-12-13, SMS Template Model)
+
+- Duplicate key at the same level: `409` `SmsTemplateKeyTaken`. The same key from the platform: `200`.
+- Key over 64 characters, or a bad key format: `400`, `Key`, `PredicateValidator`.
+- Key starting `system.`: `400`, `Key`, `PredicateValidator`.
+- Token name over 50 characters: `400`, `Tokens[0].Name`, `PredicateValidator`.
+- Undeclared token on **create**: `400` with no `validationList` and no code (same gap as 22367).
 
 ---
 

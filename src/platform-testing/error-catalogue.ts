@@ -11,4 +11,6 @@ export const errorCatalogue: Record<string, ErrorCatalogueEntry> = {
   // Observed on dev 2026-12-09 (Task 12 probe).
   SmsTemplateNoDraft: { httpStatus: 409, category: 4 },
   ConcurrencyConflict: { httpStatus: 409, category: 4 },
+  // Observed on dev 2026-12-13 (rest-of-Phase-1 Task 2 probe).
+  SmsTemplateKeyTaken: { httpStatus: 409, category: 4 },
 };
