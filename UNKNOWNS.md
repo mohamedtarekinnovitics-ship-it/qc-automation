@@ -19,6 +19,7 @@ that depends on it. Answer here (or in the ADO case), then remove the TODO.
 | Q12 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18473) | No screen lets the platform stop sharing one template. Coming, or API-only? | fixme |
 | Q13 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18446, 18458, 18490, 18492, 18473, 18476, 18493) | These need a real SMS send (and a sent-history view) to see which wording was used. Wait for NTF-001 automation? | fixme |
 | Q14 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18476) | Needs the channel sharing switch from story 18090 (providers epic). Automate with that epic? | fixme |
+| Q15 | 2026-12-14 | `sms-template-catalogue-list.web.spec.ts` (25163), `sms-template-inheritance-blocked.web.spec.ts` (25133) | No branch-administrator test account exists (one admin per tenant). Can one be created on dev? | fixme |
 
 ## Case mismatches to reword in ADO
 

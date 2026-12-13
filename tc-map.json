@@ -408,6 +408,46 @@
     {
       "id": 22390,
       "title": "SMS Template Editor || Validate the inherited-template refusal message in Arabic (RTL)"
+    },
+    {
+      "id": 25155,
+      "title": "SMS Template Catalogue || Validate the template list shows key, name, status, shared and own/inherited for each template (S1)"
+    },
+    {
+      "id": 25156,
+      "title": "SMS Template Catalogue || Validate searching by key or name filters the list, with the empty-result message (S2)"
+    },
+    {
+      "id": 25157,
+      "title": "SMS Template Catalogue || Validate sorting by key or name, and that any other filter or sort is refused (S2)"
+    },
+    {
+      "id": 25159,
+      "title": "SMS Template Catalogue || Validate the published and draft versions are labelled (S4, BR-02)"
+    },
+    {
+      "id": 25160,
+      "title": "SMS Template Catalogue || Validate a language with no text is shown as missing in the details (S5, BR-05)"
+    },
+    {
+      "id": 25161,
+      "title": "SMS Template Catalogue || Validate a platform template that isn't shared is hidden from tenants (S6, BR-06)"
+    },
+    {
+      "id": 25162,
+      "title": "SMS Template Catalogue || Validate inherited and own templates can be told apart on a tenant's list (S7, BR-01)"
+    },
+    {
+      "id": 25164,
+      "title": "SMS Template Catalogue || Validate the list is paged (BR-08)"
+    },
+    {
+      "id": 25163,
+      "title": "SMS Template Catalogue || Validate a branch administrator has no catalogue screen (BR-07)"
+    },
+    {
+      "id": 22171,
+      "title": "UI || SMS Template Catalogue || Templates list (Web)"
     }
   ]
 }
