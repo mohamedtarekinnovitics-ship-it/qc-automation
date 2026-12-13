@@ -15,7 +15,9 @@ Mohamed asked to collect everything that needs his OK in this one file.
 1. **Replace tests (22374, 18563, 25137, 18450): run them or not?** Each one makes tenant-a's own
    replacement of a real system template. The contract does not say whether deleting that
    replacement gives the system template back to the tenant, and I cannot check without making
-   one. If it cannot be undone, it stays on dev for every tenant-a user. Ask dev first, or run anyway?
+   one. If it cannot be undone, it stays on dev for every tenant-a user.
+   **Decision (Mohamed): ask dev first.** Question for dev: "Can a tenant's replacement of a system
+   SMS template be deleted, and does the tenant then get the system template back?"
 2. **Push: yes, but I need the remote URL.** Which Azure DevOps repo should the branch go to?
    I will push only `feature/notification-sms-automation`, never main.
 3. **ADO comments** with the pinned codes: post them from your account?
