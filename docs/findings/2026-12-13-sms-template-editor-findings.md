@@ -170,6 +170,17 @@ save from this form would create a new template instead of editing the one opene
 
 ---
 
+## Bug 8: a 500 on save shows the server's message to the user (TC 14916)
+
+- **Found:** 2026-12-13, after the mock was changed to the real BaseResponse envelope (standards
+  review, te-st-12#12-04). The old mock body had no `responseMessage`, which hid this.
+- **Steps:** open a draft in the editor; make the draft save answer `500` with the normal envelope
+  and `responseMessage: "System.Exception at Qc.Stack"`; click Save as draft.
+- **Expected (case 14916):** a generic error message only; no technical detail.
+- **Actual:** the error toast reads "Couldn't complete that" followed by the server's
+  `responseMessage` text, so any exception or internal detail the server puts there reaches the user.
+- **Test:** fixme until fixed.
+
 ## Note: server error and expired session on save (2026-12-13, TC 14916, 14918)
 
 - A `500` on save shows "Something went wrong on our end" with no internal detail; the text is kept.

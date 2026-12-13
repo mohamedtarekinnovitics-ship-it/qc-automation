@@ -180,6 +180,8 @@ test.describe('SMS Template Editor', () => {
       await editor.languageTabs.select('English');
       await editor.nameInput.fill('x'.repeat(101));
       await editor.saveAsDraft();
+      // first() is not about position: dev may show the refusal in the form banner, the field
+      // alert or both (same text); any one visible proves the refusal (te-st-10#10-06).
       await expect(editor.formError.or(editor.messageAlert).filter({ hasText: '100' }).first()).toBeVisible();
     },
   );
@@ -325,7 +327,7 @@ test.describe('SMS Template Editor', () => {
 
       // Typed markup stays text: the preview shows it literally and builds no elements from it.
       await editor.messageInput.fill('Hi <b>qcbold</b> <img src="qc-x"> {customer_name}');
-      await expect(page.getByText('<b>qcbold</b>', { exact: false }).last()).toBeVisible();
+      await expect(editor.preview.getByText('<b>qcbold</b>', { exact: false })).toBeVisible();
       await expect(page.locator('b', { hasText: 'qcbold' })).toHaveCount(0);
       await expect(page.locator('img[src="qc-x"]')).toHaveCount(0);
 

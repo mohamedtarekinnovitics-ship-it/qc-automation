@@ -36,13 +36,19 @@ export class PlaceholderPicker {
     await this.root.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
 
-  // Picks `name`, switching tabs until its button is shown.
+  // Picks `name`, switching tabs until its button is shown. Each look is a short retrying wait,
+  // not a one-shot isVisible(), so a tab that is still rendering is not skipped (te-st-10).
   async pick(name: string): Promise<void> {
     const option = this.root.getByRole('button', { name, exact: true });
-    if (!(await option.isVisible())) {
+    const shown = () =>
+      option.waitFor({ state: 'visible', timeout: 1500 }).then(
+        () => true,
+        () => false,
+      );
+    if (!(await shown())) {
       for (const tab of await this.tabs.all()) {
         await tab.click();
-        if (await option.isVisible()) break;
+        if (await shown()) break;
       }
     }
     await option.click();

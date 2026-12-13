@@ -18,6 +18,20 @@ const DRAFT_ROUTE = '**/sms-templates/*/draft';
 const BUG_6 = 'Product bug (dev 2026-12-13): an offline Save as draft shows no message at all (Bug 6).';
 const BUG_7 = 'Product bug (dev 2026-12-13): the editor opened offline shows an empty "New SMS Template" form, no error or Retry (Bug 7).';
 
+// A 500 in the gateway's BaseResponse envelope (be-lib-33 fields, as dev sends them).
+function serverErrorEnvelope(): Record<string, unknown> {
+  return {
+    responseData: null,
+    responseCode: 500,
+    responseMessage: 'System.Exception at Qc.Stack',
+    validationList: null,
+    internalCode: 0,
+    isSuccess: false,
+    hasValidationErrors: false,
+    timestamp: new Date().toISOString(),
+  };
+}
+
 async function protectSession(context: BrowserContext): Promise<void> {
   await context.route(/logout|signout|sign-out|log-out|end-session/i, (route) => route.abort());
 }
@@ -43,20 +57,49 @@ test.describe('SMS Template Editor', () => {
     'SMS Template Editor || Validate a server error on save shows a generic error message and keeps the content',
     { tag: ['@regression', '@web', '@error-paths'] },
     async ({ page, context, arrange, smsTemplates }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-13): on a 500 the editor shows the server responseMessage to the user ' +
+          '(e.g. exception text) instead of only a generic message (Bug 8).',
+      );
       const draft = await arrange.draftTemplate();
       const before = draftText(draft, Language.English);
       const editor = new SmsTemplateEditorPage(page);
       await editor.open(draft.id!, englishName(draft));
       try {
-        await page.route(DRAFT_ROUTE, (route) =>
-          route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"System.Exception at Qc.Stack"}' }),
-        );
+        // te-st-12#12-04: the mock uses the real BaseResponse envelope shape, with a leaked
+        // exception text in responseMessage so the test proves the UI does not show it.
+        await page.route(DRAFT_ROUTE, (route) => route.fulfill({ status: 500, json: serverErrorEnvelope() }));
         await editor.messageInput.fill('qc automation server error {customer_name}');
         await editor.saveAsDraft();
         const error = new Toast(page).error;
         await expect(error).toBeVisible();
         await expect(error).not.toContainText(/exception|stack|qc\.stack/i);
         await expect(editor.messageInput).toHaveValue('qc automation server error {customer_name}');
+      } finally {
+        await restoreNetwork(page, context);
+      }
+      expect(draftText((await smsTemplates.get(draft.id!)).data, Language.English)).toBe(before);
+    },
+  );
+
+  // Split from the fixme case above (Mohamed's rule, 2026-12-13): everything except the leaked
+  // message (Bug 8) runs on its own — an error shows, the content is kept, nothing is saved.
+  test(
+    '[local] 14916: a server error on save shows an error, keeps the content and saves nothing',
+    { tag: ['@regression', '@web', '@error-paths'] },
+    async ({ page, context, arrange, smsTemplates }) => {
+      const draft = await arrange.draftTemplate();
+      const before = draftText(draft, Language.English);
+      const editor = new SmsTemplateEditorPage(page);
+      await editor.open(draft.id!, englishName(draft));
+      const text = 'qc automation server error {customer_name}';
+      try {
+        await page.route(DRAFT_ROUTE, (route) => route.fulfill({ status: 500, json: serverErrorEnvelope() }));
+        await editor.messageInput.fill(text);
+        await editor.saveAsDraft();
+        await expect(new Toast(page).error).toBeVisible();
+        await expect(editor.messageInput).toHaveValue(text);
       } finally {
         await restoreNetwork(page, context);
       }
@@ -205,6 +248,7 @@ test.describe('SMS Template Editor', () => {
       const editor = new SmsTemplateEditorPage(page);
       await editor.open(draft.id!, englishName(draft));
       try {
+        // Empty body on purpose: dev's real 401 has no envelope at all (pinned 2026-12-13, TC 22375).
         await page.route(DRAFT_ROUTE, (route) => route.fulfill({ status: 401, body: '' }));
         await editor.messageInput.fill('qc automation session expired {customer_name}');
         await editor.saveAsDraft();
