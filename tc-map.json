@@ -340,6 +340,26 @@
     {
       "id": 25135,
       "title": "SMS Template Inheritance || Validate changing a required placeholder's type in a replacement is refused (S7)"
+    },
+    {
+      "id": 18474,
+      "title": "SMS Template Inheritance || Validate disabling a system template is refused (S6)"
+    },
+    {
+      "id": 19055,
+      "title": "SMS Template Inheritance || Validate a system template is replaced with the tenant's own version and the SMS uses it (S6, S7)"
+    },
+    {
+      "id": 25133,
+      "title": "SMS Template Inheritance || Validate a branch sends with its tenant's template (S10)"
+    },
+    {
+      "id": 18461,
+      "title": "SMS Template Inheritance || Validate disabling a recently sent inherited template with no own one is refused (S4)"
+    },
+    {
+      "id": 18703,
+      "title": "SMS Template Inheritance || Validate a tenant that sent the template recently can disable it once its own published template with the same key exists (BR-05)"
     }
   ]
 }
