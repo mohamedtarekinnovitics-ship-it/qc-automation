@@ -26,6 +26,11 @@ export class SmsTemplatesListPage {
     return row.getByRole('cell').nth(5);
   }
 
+  // The row's Edit button, for a row already found by search() (no new search request).
+  editButton(name: string): Locator {
+    return this.page.getByRole('button', { name: `Edit template: ${name}` });
+  }
+
   async openTemplate(name: string): Promise<SmsTemplateEditorPage> {
     // Narrows the grid to this template first: the list can hold several pages of pre-existing
     // dev data (te-st-10: narrow an ambiguous locator rather than reaching for .first()/.nth()).

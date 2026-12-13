@@ -220,6 +220,26 @@
     {
       "id": 14817,
       "title": "SMS Template Editor || Validate writing the message and saving the draft, with the preview showing the placeholders"
+    },
+    {
+      "id": 14916,
+      "title": "SMS Template Editor || Validate a server error on save shows a generic error message and keeps the content"
+    },
+    {
+      "id": 14915,
+      "title": "SMS Template Editor || Validate Save as draft with no connection keeps the content and saves the draft once after reconnecting"
+    },
+    {
+      "id": 14917,
+      "title": "SMS Template Editor || Validate SMS template editor shows a retry when it cannot load offline"
+    },
+    {
+      "id": 14919,
+      "title": "SMS Template Editor || Validate unsaved work in each language is kept after a failed save"
+    },
+    {
+      "id": 14918,
+      "title": "SMS Template Editor || Validate a session that expires while saving asks to sign in"
     }
   ]
 }

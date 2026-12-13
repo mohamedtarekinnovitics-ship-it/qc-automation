@@ -147,6 +147,36 @@ schema refuses the response. Fix: add them to the contract, or stop sending them
 
 ---
 
+## Bug 6: an offline Save as draft shows no message (TC 14915, 14919)
+
+**Severity:** Major. **Tests:** `sms-template-editor-network.web.spec.ts`, `test.fixme`.
+
+**Expected:** "Check your connection and try again"; the changes stay in the editor.
+
+**Actual (dev 2026-12-13):** with no connection, Save as draft shows nothing at all: no toast, no
+alert. The text does stay in the editor, so the user does not know the save failed.
+
+---
+
+## Bug 7: the editor opened offline shows an empty "New SMS Template" form (TC 14917)
+
+**Severity:** Major (risk of a wrong save). **Test:** `sms-template-editor-network.web.spec.ts`, `test.fixme`.
+
+**Expected:** an error state with "Check your connection and try again" and a Retry action.
+
+**Actual (dev 2026-12-13):** opening an existing template from the list while offline shows the
+**New SMS Template** form, empty, with no error and no Retry. When the connection comes back, a
+save from this form would create a new template instead of editing the one opened.
+
+---
+
+## Note: server error and expired session on save (2026-12-13, TC 14916, 14918)
+
+- A `500` on save shows "Something went wrong on our end" with no internal detail; the text is kept.
+- A `401` on save shows "Your session has expired" and goes to `/login`. As the cases expect.
+
+---
+
 ## Note: publish and retire behaviour (2026-12-13)
 
 - Publishing version 2 retires version 1 at once (F13). Retired = status `3`.

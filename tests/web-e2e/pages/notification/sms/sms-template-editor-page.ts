@@ -21,6 +21,8 @@ export class SmsTemplateEditorPage {
   readonly publishButton: Locator;
   readonly moreActions: Locator;
   readonly parametersButton: Locator;
+  readonly errorState: Locator;
+  readonly retryButton: Locator;
 
   constructor(private readonly page: Page) {
     // Both fields have accessible names on dev since 2026-12-13 (Task 14 probe), which clears the
@@ -57,6 +59,11 @@ export class SmsTemplateEditorPage {
     // holds "Retire" (the only item on 2026-12-13).
     this.moreActions = page.getByRole('main').getByRole('button', { name: 'More actions' });
     this.parametersButton = page.getByRole('button', { name: 'Parameters' });
+    // Rest-of-Phase-1 Task 8 probe (dev 2026-12-13): the editor has NO load-error state today: opened
+    // offline it shows an empty "New SMS Template" form (Bug 7). These locators follow TC 14917
+    // ("Check your connection and try again" + Retry) and are unconfirmed until the UI exists.
+    this.errorState = page.getByRole('main').getByRole('alert');
+    this.retryButton = page.getByRole('button', { name: /retry/i });
   }
 
   // Deep link: `/notifications/sms/templates/{id}/versions/{version}/edit`. `version` defaults to
