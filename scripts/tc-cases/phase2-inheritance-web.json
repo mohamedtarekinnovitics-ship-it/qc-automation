@@ -1,0 +1,14 @@
+[
+  { "id": 18446, "title": "SMS Template Inheritance || Validate a tenant disables an inherited template and publishes its own; others unaffected (S1)" },
+  { "id": 18458, "title": "SMS Template Inheritance || Validate a tenant that took no action uses the inherited template (S2)" },
+  { "id": 18459, "title": "SMS Template Inheritance || Validate editing an inherited template is refused (S3)" },
+  { "id": 18490, "title": "SMS Template Inheritance || Validate a tenant switches a disabled inherited template back on (S9)" },
+  { "id": 18491, "title": "SMS Template Inheritance || Validate only the platform can change what is shared" },
+  { "id": 18492, "title": "SMS Template Inheritance || Validate switched back on while an own template exists, the own one is used first" },
+  { "id": 18493, "title": "SMS Template Inheritance || Validate a new platform version does not change a tenant's replacement" },
+  { "id": 18702, "title": "SMS Template Inheritance || Validate a platform template that is not shared is hidden from tenants (BR-01)" },
+  { "id": 18473, "title": "SMS Template Inheritance || Validate the platform cannot stop sharing a template tenants still need (S5)" },
+  { "id": 18476, "title": "SMS Template Inheritance || Validate channel sharing off makes inherited templates read-only (S8)" },
+  { "id": 18475, "title": "SMS Template Inheritance || Validate making a required placeholder optional in a replacement is refused (S7)" },
+  { "id": 25135, "title": "SMS Template Inheritance || Validate changing a required placeholder's type in a replacement is refused (S7)" }
+]

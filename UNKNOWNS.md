@@ -13,6 +13,11 @@ that depends on it. Answer here (or in the ADO case), then remove the TODO.
 | Q5 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14920) | Auto Translate is not built (no control in the editor on dev). In scope for Phase 1, or later? | fixme |
 | Q6 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14824) | The emoji picker case is Unresolved (not in Figma; no control on dev). Keep, or remove? | fixme |
 | Q7 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14822) | Code placeholder masking: case Unresolved (G6 vs BR-04), and `otp_code` is not in the catalogue. In scope? | fixme |
+| Q10 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18446, 18490, 18492) | No screen lets a tenant switch an inherited template off or back on (list actions are View / Version history only). Coming, or API-only? | fixme |
+| Q11 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18491) | No screen lets a tenant even try to change what is shared. Reword as API-only (covered by 25138)? | fixme |
+| Q12 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18473) | No screen lets the platform stop sharing one template. Coming, or API-only? | fixme |
+| Q13 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18446, 18458, 18490, 18492, 18473, 18476, 18493) | These need a real SMS send (and a sent-history view) to see which wording was used. Wait for NTF-001 automation? | fixme |
+| Q14 | 2026-12-13 | `sms-template-inheritance.web.spec.ts` (18476) | Needs the channel sharing switch from story 18090 (providers epic). Automate with that epic? | fixme |
 
 ## Case mismatches to reword in ADO
 
