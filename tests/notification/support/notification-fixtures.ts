@@ -22,7 +22,8 @@ export type ArrangeFixture = {
   builder(): SmsTemplateBuilder;
   // Registers the same retire-based cleanup action as arrange's own create helpers, for a test
   // that creates (or replace-systems) a template itself instead of going through draft/published.
-  track(id: string, key: string): void;
+  // `api` defaults to the test's own `smsTemplates`; pass the `apiAs` client that created it.
+  track(id: string, key: string, api?: SmsTemplatesApi): void;
 };
 
 export type NotificationTestFixtures = {
@@ -62,29 +63,54 @@ export const test = base.extend<NotificationTestFixtures>({
       return new SmsTemplateBuilder(runMeta.runId);
     }
 
-    function track(id: string, key: string): void {
+    // Cleanup runs as the persona that created the template (`api`, default: this test's own), so a
+    // template made through `apiAs` is not read or deleted with the wrong session. It deletes first
+    // (admin-v1 gained the route 2026-12-13); a 404 means it is already gone; any other refusal
+    // falls back to retiring every published version, which was the only cleanup before.
+    // TODO(Q1): confirm deleting a published qc template (it removes its history) is fine.
+    function track(id: string, key: string, api: SmsTemplatesApi = smsTemplates): void {
       cleanup.add(`sms-template ${key}`, async () => {
-        const detail = await smsTemplates.get(id);
+        const deleted = await api.delete(id);
+        // Success needs a parsed envelope: an empty or non-JSON 2xx (proxy page, truncated body)
+        // is not proof, so it falls through to the read-back below (Task 1 review).
+        const deleteSucceeded =
+          deleted.httpStatus >= 200 &&
+          deleted.httpStatus < 300 &&
+          deleted.envelope !== null &&
+          deleted.parseError === null &&
+          deleted.data?.success !== false;
+        if (deleteSucceeded) {
+          testInfo.annotations.push({ type: 'cleanup-deleted', description: `template ${key}` });
+          return;
+        }
+
+        // Any other answer, a 404 included (it could be a missing route, not a missing template),
+        // is checked by reading the template back.
+        const detail = await api.get(id);
+        if (detail.httpStatus === 404) {
+          testInfo.annotations.push({
+            type: 'cleanup-gone',
+            description: `template ${key}: delete answered ${deleted.httpStatus}, read answered 404`,
+          });
+          return;
+        }
         if (!detail.data) throw cleanupError('cleanup get', detail);
 
         const published = (detail.data.versions ?? []).filter(
           (version) => version.status === PUBLISHED_VERSION_STATUS && version.number !== undefined,
         );
-
-        // A draft-only template has no delete route and nothing published to retire; recorded as
-        // evidence instead of a no-op "success" so the report says why nothing happened.
         if (published.length === 0) {
-          testInfo.annotations.push({
-            type: 'cleanup-skipped',
-            description: `draft-only template ${key}: no delete route`,
-          });
-          return;
+          throw cleanupError(`cleanup delete refused for draft-only template ${key}`, deleted);
         }
 
         for (const version of published) {
-          const retireResult = await smsTemplates.retire(id, { id, number: version.number! });
+          const retireResult = await api.retire(id, { id, number: version.number! });
           if (!retireResult.data) throw cleanupError('cleanup retire', retireResult);
         }
+        testInfo.annotations.push({
+          type: 'cleanup-retired',
+          description: `template ${key}: delete answered ${deleted.httpStatus}`,
+        });
       });
     }
 

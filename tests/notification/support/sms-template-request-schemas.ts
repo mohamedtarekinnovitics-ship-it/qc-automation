@@ -65,7 +65,8 @@ export const ReplaceSystemSmsTemplateRequestSchema = z.strictObject({
 export type ReplaceSystemSmsTemplateRequest = z.infer<typeof ReplaceSystemSmsTemplateRequestSchema>;
 
 export const QueryOptionsSchema = z.strictObject({
-  pageNumber: z.number(),
+  // Dev pages on pageIndex, 1-based (probed 2026-12-13); pageNumber was silently ignored.
+  pageIndex: z.number(),
   pageSize: z.number(),
 });
 export type QueryOptions = z.infer<typeof QueryOptionsSchema>;

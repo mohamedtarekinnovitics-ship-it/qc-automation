@@ -22,7 +22,7 @@ test('[local] contract: language and placeholder type values seen on dev', async
   const placeholders = (catalogueResult.data ?? []).flatMap((group) => group.placeholders ?? []);
   const placeholderTypesSeen = placeholders.map((p) => ({ name: p.name, type: p.type }));
 
-  const listResult = await api.list({ pageNumber: 1, pageSize: 20 });
+  const listResult = await api.list({ pageIndex: 1, pageSize: 20 });
   expect(listResult).toBeSuccess();
 
   type TwoLanguageTemplate = { id: string; names: SmsTemplateDetail['names']; texts: SmsTemplateVersion['texts'] };

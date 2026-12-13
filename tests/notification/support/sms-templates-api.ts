@@ -15,6 +15,7 @@ import {
   AdminNotificationsSmsTemplatesIdRetirePatchResponse,
   AdminNotificationsSmsTemplatesIdReplaceSystemPostResponse,
   AdminNotificationsSmsTemplatesIdVersionsListPostResponse,
+  AdminNotificationsSmsTemplatesIdDeleteResponse,
 } from '../../../generated/notification/notification.zod';
 import {
   CreateSmsTemplateRequestSchema,
@@ -43,6 +44,7 @@ const publishDataSchema = AdminNotificationsSmsTemplatesIdPublishPatchResponse.s
 const retireDataSchema = AdminNotificationsSmsTemplatesIdRetirePatchResponse.shape.responseData;
 const replaceSystemDataSchema = AdminNotificationsSmsTemplatesIdReplaceSystemPostResponse.shape.responseData;
 const versionsDataSchema = AdminNotificationsSmsTemplatesIdVersionsListPostResponse.shape.responseData;
+const deleteDataSchema = AdminNotificationsSmsTemplatesIdDeleteResponse.shape.responseData;
 
 export type PlaceholderGroup = NonNullable<z.infer<typeof catalogueDataSchema>>[number];
 export type PagedSmsTemplates = NonNullable<z.infer<typeof listDataSchema>>;
@@ -52,6 +54,7 @@ export type SmsTemplateCreationResult = NonNullable<z.infer<typeof createDataSch
 export type SmsTemplateDraftSaveResult = NonNullable<z.infer<typeof draftSaveDataSchema>>;
 export type UpdateResult = NonNullable<z.infer<typeof publishDataSchema>>;
 export type PagedVersions = NonNullable<z.infer<typeof versionsDataSchema>>;
+export type DeleteResult = NonNullable<z.infer<typeof deleteDataSchema>>;
 
 const SMS_TEMPLATES_BASE = '/api/admin/v1/notifications/sms-templates';
 
@@ -151,6 +154,31 @@ export class SmsTemplatesApi {
     if (!checked.success) return this.invalid(route, checked.error);
     const raw = await this.session.call('POST', route, { data: checked.data });
     return toApiResult<PagedVersions>(raw, versionsDataSchema as z.ZodType<PagedVersions>, this.ctx(route));
+  }
+
+  // Added with the admin-v1 refresh of 2026-12-13: deletes one of the caller's own templates.
+  async delete(id: string): Promise<ApiResult<DeleteResult>> {
+    const route = `${SMS_TEMPLATES_BASE}/${id}`;
+    const raw = await this.session.call('DELETE', route);
+    return toApiResult<DeleteResult>(raw, deleteDataSchema as z.ZodType<DeleteResult>, this.ctx(route));
+  }
+
+  // Raw variants for negative tests only: they send a body the interim request schemas would
+  // refuse client-side (an extra field, a wrong type), so the server's own answer can be asserted.
+  // Responses are still parsed with the generated schemas.
+  async createRaw(body: unknown): Promise<ApiResult<SmsTemplateCreationResult>> {
+    const route = SMS_TEMPLATES_BASE;
+    const raw = await this.session.call('POST', route, { data: body });
+    return toApiResult<SmsTemplateCreationResult>(raw, createDataSchema as z.ZodType<SmsTemplateCreationResult>, this.ctx(route));
+  }
+
+  async saveDraftRaw(id: string, body: unknown, ifMatch?: string): Promise<ApiResult<SmsTemplateDraftSaveResult>> {
+    const route = `${SMS_TEMPLATES_BASE}/${id}/draft`;
+    const raw = await this.session.call('PUT', route, {
+      data: body,
+      headers: ifMatch !== undefined ? { 'If-Match': ifMatch } : undefined,
+    });
+    return toApiResult<SmsTemplateDraftSaveResult>(raw, draftSaveDataSchema as z.ZodType<SmsTemplateDraftSaveResult>, this.ctx(route));
   }
 }
 

@@ -5,39 +5,12 @@
 // `smsTemplates` client, and asserts only on status/code/validationList per the project's rule
 // against asserting response copy.
 import { test, expect } from '../../support/notification-fixtures';
-import { draftFrom, type PagedSmsTemplates, type SmsTemplatesApi } from '../../support/sms-templates-api';
+import { draftFrom } from '../../support/sms-templates-api';
 import type { SaveSmsTemplateDraftRequest } from '../../support/sms-template-request-schemas';
 import { Language, PlaceholderType } from '../../support/pinned-dev-enums';
+import { englishText, findInherited, withEnglishText } from '../../support/sms-template-readers';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function withEnglishText(request: SaveSmsTemplateDraftRequest, text: string): SaveSmsTemplateDraftRequest {
-  return {
-    ...request,
-    texts: request.texts.map((t) => (t.language === Language.English ? { ...t, text } : t)),
-  };
-}
-
-type ListedTemplate = NonNullable<PagedSmsTemplates['items']>[number];
-
-// Finds an inherited template the caller can see, reading up to 5 pages of 50 (Task 13).
-async function findInherited(
-  smsTemplates: SmsTemplatesApi,
-  extra: (item: ListedTemplate) => boolean = () => true,
-): Promise<ListedTemplate | null> {
-  for (let pageNumber = 1; pageNumber <= 5; pageNumber++) {
-    const page = await smsTemplates.list({ pageNumber, pageSize: 50 });
-    expect(page).toBeSuccess();
-    const found = (page.data?.items ?? []).find((item) => item.isInherited === true && extra(item));
-    if (found) return found;
-    if (!page.data?.hasNextPage) return null;
-  }
-  return null;
-}
-
-function englishText(texts: { language?: number; text?: string | null }[] | null | undefined): string | null {
-  return texts?.find((t) => t.language === Language.English)?.text ?? null;
-}
 
 test.describe('SMS Template Editor', () => {
   test(
@@ -351,7 +324,10 @@ test.describe('SMS Template Editor', () => {
 
   test(
     'SMS Template Editor || [API] Validate saving an inherited template is refused',
-    { tag: ['@regression', '@api', '@error-paths'] },
+    // @shared-state (2026-12-13): tenant-a does inherit system templates (the old page-1-only
+    // search missed them). If dev wrongly accepted this save, it would change a shared template,
+    // so it stays out of regular runs until Mohamed decides.
+    { tag: ['@regression', '@api', '@error-paths', '@shared-state'] },
     async ({ smsTemplates }) => {
       const inherited = await findInherited(smsTemplates);
       test.skip(inherited === null, 'no inherited SMS template on tenant-a');

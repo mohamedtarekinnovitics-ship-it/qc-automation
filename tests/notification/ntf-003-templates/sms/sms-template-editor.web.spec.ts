@@ -6,23 +6,8 @@
 import { test, expect } from '../../../web-e2e/web-test';
 import { SmsTemplateEditorPage } from '../../../web-e2e/pages/notification/sms/sms-template-editor-page';
 import { Toast } from '../../../web-e2e/pages/components/toast';
-import type { SmsTemplateDetail } from '../../support/sms-templates-api';
-import { Language, SmsTemplateVersionStatus } from '../../support/pinned-dev-enums';
-
-function englishName(detail: SmsTemplateDetail): string {
-  const name = detail.names?.find((entry) => entry.language === Language.English)?.name;
-  if (!name) throw new Error(`template ${detail.id ?? '(unknown id)'} has no English name`);
-  return name;
-}
-
-function draftText(detail: SmsTemplateDetail | null | undefined, language: number): string | null {
-  const draft = (detail?.versions ?? []).find((v) => v.number === detail?.draftVersion);
-  return draft?.texts?.find((t) => t.language === language)?.text ?? null;
-}
-
-function publishedCount(detail: SmsTemplateDetail | null | undefined): number {
-  return (detail?.versions ?? []).filter((v) => v.status === SmsTemplateVersionStatus.Published).length;
-}
+import { Language } from '../../support/pinned-dev-enums';
+import { draftText, englishName, findSystem, publishedCount } from '../../support/sms-template-readers';
 
 test.describe('SMS Template Editor', () => {
   test(
@@ -260,13 +245,7 @@ test.describe('SMS Template Editor', () => {
     // @shared-state: saves a draft on a shared system template, so regular runs leave it out.
     { tag: ['@regression', '@web', '@shared-state'] },
     async ({ page, smsTemplates }) => {
-      let system: { id?: string; name?: string | null } | undefined;
-      for (let pageNumber = 1; pageNumber <= 5 && !system; pageNumber++) {
-        const list = await smsTemplates.list({ pageNumber, pageSize: 50 });
-        expect(list).toBeSuccess();
-        system = (list.data?.items ?? []).find((item) => item.isSystem === true);
-        if (!list.data?.hasNextPage) break;
-      }
+      const system = await findSystem(smsTemplates);
       test.skip(!system, 'no system SMS template on the platform');
 
       const before = await smsTemplates.get(system!.id!);

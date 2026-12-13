@@ -19,8 +19,10 @@ export class CleanupRegistry {
     this.actions.push({ label, action });
   }
 
+  // Empties the list first, so a test that runs cleanup itself (to read the result back) leaves
+  // nothing for the fixture teardown to run twice.
   async runAll(testInfo: TestInfo): Promise<void> {
-    const reverseOrder = [...this.actions].reverse();
+    const reverseOrder = this.actions.splice(0).reverse();
     for (const { label, action } of reverseOrder) {
       try {
         await action();
