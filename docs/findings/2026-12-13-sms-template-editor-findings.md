@@ -194,6 +194,23 @@ save from this form would create a new template instead of editing the one opene
 - Token name over 50 characters: `400`, `Tokens[0].Name`, `PredicateValidator`.
 - Undeclared token on **create**: `400` with no `validationList` and no code (same gap as 22367).
 
+## Phase 2: inheritance facts (2026-12-13, on our own shared qc template)
+
+- Share / stop sharing (platform only): `PATCH /inheritable` with `{ id, isInheritable }`. Missing
+  field: `400` `IsInheritable` `NotNullValidator`. A tenant calling it: empty `403` from the gateway.
+- Switch off / on (tenant): `PATCH /switch-inherited` with `{ id, isOn }`. Missing field: `400`
+  `IsOn` `NotNullValidator`. Switching off twice: `409` `SmsTemplateAlreadySwitchedOff` (category 4).
+  The platform calling it on its own template: empty `403`.
+- The switch is for the calling tenant only: tenant-b and the platform still see it enabled.
+- A platform template that is not shared is `404` for tenants. GET gives no error code;
+  switch-inherited gives `SmsTemplateNotFound` (category 2).
+- A tenant can create its own template with the same key as one it inherits (`200`).
+- Web: a tenant's list row for an inherited template reads "Inherited, Shared", with only View
+  template and Version history actions. The platform's row reads "Own, Shared", with only Edit
+  template and Version history. No screen shares, stops sharing or switches a template (Q10-Q12).
+- A system template's text must keep its required placeholders: a save without `{otp_code}` is
+  refused in the web editor (TC 18562, correct behaviour).
+
 ---
 
 ## Environment notes
