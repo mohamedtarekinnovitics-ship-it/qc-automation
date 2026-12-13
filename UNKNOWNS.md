@@ -24,3 +24,5 @@ Automated to the case's intent against the real API, title kept, `case-mismatch`
 - **14830**: dev hides Save as draft and Publish on an unchanged published version instead of disabling them.
 - **14832**: the list has no Status toggle; Retire is in the editor's "More actions" menu.
 - **18554**: dev refuses the second tab's publish as a concurrent change, not as "no draft".
+- **22146**: the case says "Preferences"; the button is "Parameters".
+- **22145**: a system template's picker adds an "Other" tab with its own required tokens (e.g. `otp_code`, type 1 Code). The test allows those; confirm that is intended.

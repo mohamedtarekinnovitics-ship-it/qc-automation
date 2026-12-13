@@ -11,3 +11,5 @@ Mohamed asked to collect everything that needs his OK and send it at the end.
 2. **Q8:** the switch-inherited body field is not in the contract. I guessed `isSwitchedOff`. Ask dev?
 3. **Push:** the repo has no remote. Add one, and may I push the branch (not main)?
 4. **ADO comments** with the pinned codes: post them from your account? (The Brain MCP is down.)
+5. **FYI, not mine:** the platform system template `system.password-reset` already has an unpublished
+   draft (version 2) that someone else saved. My tests only read it.

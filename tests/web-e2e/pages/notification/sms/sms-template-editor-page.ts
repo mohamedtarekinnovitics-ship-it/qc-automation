@@ -7,6 +7,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { LanguageTabs } from '../../components/language-tabs';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { PlaceholderPicker } from '../../components/placeholder-picker';
 
 export class SmsTemplateEditorPage {
   readonly nameInput: Locator;
@@ -19,6 +20,7 @@ export class SmsTemplateEditorPage {
   readonly saveAsDraftButton: Locator;
   readonly publishButton: Locator;
   readonly moreActions: Locator;
+  readonly parametersButton: Locator;
 
   constructor(private readonly page: Page) {
     // Both fields have accessible names on dev since 2026-12-13 (Task 14 probe), which clears the
@@ -54,6 +56,7 @@ export class SmsTemplateEditorPage {
     // The header also has a "More actions" button; the editor's own is inside <main>. Its menu
     // holds "Retire" (the only item on 2026-12-13).
     this.moreActions = page.getByRole('main').getByRole('button', { name: 'More actions' });
+    this.parametersButton = page.getByRole('button', { name: 'Parameters' });
   }
 
   // Deep link: `/notifications/sms/templates/{id}/versions/{version}/edit`. `version` defaults to
@@ -71,6 +74,11 @@ export class SmsTemplateEditorPage {
 
   async publish(): Promise<void> {
     await this.page.getByRole('button', { name: 'Publish' }).click();
+  }
+
+  async openPlaceholders(): Promise<PlaceholderPicker> {
+    await this.parametersButton.click();
+    return new PlaceholderPicker(this.page.getByRole('dialog'));
   }
 
   async retire(): Promise<ConfirmDialog> {

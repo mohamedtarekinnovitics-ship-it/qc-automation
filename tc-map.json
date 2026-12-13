@@ -204,6 +204,22 @@
     {
       "id": 14823,
       "title": "SMS Template Editor || Validate the form is plain text only, with no subject, header, footer or formatting"
+    },
+    {
+      "id": 14820,
+      "title": "SMS Template Editor || Validate inserting a placeholder from the picker"
+    },
+    {
+      "id": 22146,
+      "title": "SMS Template Editor || Validate picking the same placeholder twice declares it once"
+    },
+    {
+      "id": 22145,
+      "title": "SMS Template Editor || Validate the placeholder list offers Name, Date, Time, Phone, Reference, Amount and Link only (BR-02)"
+    },
+    {
+      "id": 14817,
+      "title": "SMS Template Editor || Validate writing the message and saving the draft, with the preview showing the placeholders"
     }
   ]
 }
