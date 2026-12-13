@@ -335,18 +335,36 @@ test.describe('SMS Template Editor', () => {
 
       const before = await smsTemplates.get(id);
       expect(before).toBeSuccess();
+      expect(before.data!.isInherited).toBe(true);
       const beforeVersion = before.data!.version;
       const beforeTexts = JSON.stringify(before.data!.versions ?? []);
 
-      const save = await smsTemplates.saveDraft(
+      // Dev gives no If-Match token (`version: null`) for an inherited template, so a placeholder
+      // token is sent; without any token the save is refused for the header instead (400 If-Match).
+      test.info().annotations.push({
+        type: 'case-mismatch',
+        description: 'The case says to note the If-Match token; dev returns version null for an inherited template.',
+      });
+      const shown = (before.data!.versions ?? []).find(
+        (v) => v.number === (before.data!.draftVersion ?? before.data!.currentVersion),
+      )!;
+      const save = await smsTemplates.saveDraftRaw(
         id,
-        withEnglishText(draftFrom(before.data!), 'qc automation must not land on an inherited template'),
-        beforeVersion!,
+        {
+          id,
+          version: beforeVersion ?? '',
+          names: before.data!.names,
+          tokens: shown.tokens,
+          texts: (shown.texts ?? []).map((t) =>
+            t.language === Language.English ? { ...t, text: 'qc automation must not land on an inherited template' } : t,
+          ),
+          isPriority: shown.isPriority,
+          isTargeted: shown.isTargeted,
+        },
+        'AAAAAAAAAAA=',
       );
-      // Status and code are not pinned yet: dev had no inherited template on 2026-12-13, so this has
-      // never run. Pin them (Task 12 preamble) on the first run that finds one.
-      expect(save.httpStatus).toBeGreaterThanOrEqual(400);
-      expect(save.failure?.success === false || (save.envelope?.validationList ?? []).length > 0).toBe(true);
+      // Observed on dev 2026-12-13: 403 SmsTemplateInherited.
+      expect(save).toBeCatalogueError('SmsTemplateInherited');
 
       const after = await smsTemplates.get(id);
       expect(after).toBeSuccess();

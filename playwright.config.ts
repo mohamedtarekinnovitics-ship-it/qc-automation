@@ -10,7 +10,11 @@ const settings = loadAndValidate();
 const services: readonly string[] = ['notification'];
 const grpcServices: readonly string[] = [];
 const quarantined = /@quarantined/;
-const excluded = /@quarantined|@shared-state/;
+// @shared-state tests change data other people use on dev. They are excluded unless a run opts in
+// on purpose with QC_INCLUDE_SHARED_STATE=1 (default: excluded). Use it only for a one-off run
+// Mohamed has approved, together with -g to select the tests.
+const includeSharedState = process.env.QC_INCLUDE_SHARED_STATE === '1';
+const excluded = includeSharedState ? /@quarantined/ : /@quarantined|@shared-state/;
 
 const signIn = ['auth-setup']; // te-st-11: the storage states exist before any web test starts
 
