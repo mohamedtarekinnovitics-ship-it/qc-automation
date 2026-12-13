@@ -13,6 +13,7 @@ export class SmsTemplateEditorPage {
   readonly messageInput: Locator;
   readonly preview: Locator;
   readonly partsWarning: Locator;
+  readonly messageAlert: Locator;
   readonly formError: Locator;
   readonly languageTabs: LanguageTabs;
 
@@ -31,6 +32,11 @@ export class SmsTemplateEditorPage {
 
     // role="alert" is a real, stable role here (confirmed in the SPA walk) — no FE ask needed.
     this.partsWarning = page.getByRole('alert');
+
+    // The message-body refusal shown on publish (e.g. a language's text is missing) is also a
+    // role="alert" span under the message box (Task 15 probe, dev 2026-12-13). Filter it by text in
+    // the test body.
+    this.messageAlert = page.getByRole('alert');
 
     // Locator-debt: Ant Design's per-field form error has no role/aria-describedby/testid wiring;
     // this CSS class is the best available handle (spa-navigation-notes.md).

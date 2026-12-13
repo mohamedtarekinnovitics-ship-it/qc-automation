@@ -72,6 +72,22 @@
     {
       "id": 14818,
       "title": "SMS Template Editor || Validate the language selector swaps the editor and the preview"
+    },
+    {
+      "id": 18558,
+      "title": "SMS Template Editor || Validate the template name has at most 100 characters"
+    },
+    {
+      "id": 18557,
+      "title": "SMS Template Editor || Validate the SMS text is required in each language before publishing"
+    },
+    {
+      "id": 18556,
+      "title": "SMS Template Editor || Validate a text longer than one part warns on save and the draft is still saved"
+    },
+    {
+      "id": 18562,
+      "title": "SMS Template Editor || Validate the platform can edit a system template's text"
     }
   ]
 }
