@@ -7,6 +7,7 @@ import { test, expect } from '../../../web-e2e/web-test';
 import { SmsTemplateEditorPage } from '../../../web-e2e/pages/notification/sms/sms-template-editor-page';
 import { Toast } from '../../../web-e2e/pages/components/toast';
 import { Language } from '../../support/pinned-dev-enums';
+import { draftFrom } from '../../support/sms-templates-api';
 import { draftText, englishName, findSystem, publishedCount } from '../../support/sms-template-readers';
 
 test.describe('SMS Template Editor', () => {
@@ -248,18 +249,28 @@ test.describe('SMS Template Editor', () => {
       const system = await findSystem(smsTemplates);
       test.skip(!system, 'no system SMS template on the platform');
 
-      const before = await smsTemplates.get(system!.id!);
+      const id = system!.id!;
+      const before = await smsTemplates.get(id);
       expect(before).toBeSuccess();
+      const original = draftFrom(before.data!);
       const version = before.data!.draftVersion ?? before.data!.currentVersion!;
       const editor = new SmsTemplateEditorPage(page);
-      await editor.open(system!.id!, system!.name ?? '', version);
+      await editor.open(id, system!.name ?? '', version);
 
-      const newText = 'qc automation system template text';
+      // A system template must keep its required placeholders (dev refuses the save otherwise).
+      const required = (before.data?.mandatoryTokens ?? []).map((t) => `{${t.name}}`).join(' ');
+      const newText = `qc automation system template text ${required}`.trim();
       await editor.languageTabs.select('English');
       await editor.messageInput.fill(newText);
-      await editor.saveAsDraft();
-      await expect(new Toast(page).root).toBeVisible();
-      await expect.poll(async () => draftText((await smsTemplates.get(system!.id!)).data, Language.English)).toBe(newText);
+      try {
+        await editor.saveAsDraft();
+        await expect(new Toast(page).success).toBeVisible();
+        await expect.poll(async () => draftText((await smsTemplates.get(id)).data, Language.English)).toBe(newText);
+      } finally {
+        // Put the texts back (the draft itself stays: there is no discard-draft route).
+        const now = await smsTemplates.get(id);
+        if (now.data) await smsTemplates.saveDraft(id, { ...draftFrom(now.data), texts: original.texts }, now.data.version!);
+      }
     },
   );
 
