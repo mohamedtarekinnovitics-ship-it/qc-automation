@@ -163,8 +163,21 @@ export class SmsTemplatesApi {
     return toApiResult<DeleteResult>(raw, deleteDataSchema as z.ZodType<DeleteResult>, this.ctx(route));
   }
 
-  // The contract leaves this body untyped ("SwitchInheritedSmsTemplateCommand"), so it is sent raw.
-  // TODO(Q8): the field that says off/on is not in the contract; see UNKNOWNS.md.
+  // The contract leaves both bodies untyped ("SwitchInheritedSmsTemplateCommand",
+  // "SetSmsTemplateInheritableCommand"). Probed on dev 2026-12-13 (Q8, answered): switch-inherited
+  // takes `isOn` (false = off for the caller only), inheritable takes `isInheritable`; each answers
+  // 400 NotNullValidator naming the field when it is missing.
+  async switchInherited(id: string, isOn: boolean): Promise<ApiResult<UpdateResult>> {
+    return this.switchInheritedRaw(id, { id, isOn });
+  }
+
+  // Platform only: shares one of the platform's own templates with tenants, or stops sharing it.
+  async setInheritable(id: string, isInheritable: boolean): Promise<ApiResult<UpdateResult>> {
+    const route = `${SMS_TEMPLATES_BASE}/${id}/inheritable`;
+    const raw = await this.session.call('PATCH', route, { data: { id, isInheritable } });
+    return toApiResult<UpdateResult>(raw, retireDataSchema as z.ZodType<UpdateResult>, this.ctx(route));
+  }
+
   async switchInheritedRaw(id: string, body: unknown): Promise<ApiResult<UpdateResult>> {
     const route = `${SMS_TEMPLATES_BASE}/${id}/switch-inherited`;
     const raw = await this.session.call('PATCH', route, { data: body });

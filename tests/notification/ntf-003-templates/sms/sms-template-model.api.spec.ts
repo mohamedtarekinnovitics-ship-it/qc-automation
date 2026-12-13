@@ -513,16 +513,16 @@ test.describe('SMS Template Model', () => {
       expect(before).toBeSuccess();
       const mandatory = before.data?.mandatoryTokens ?? [];
 
-      // TODO(Q8): body field name guessed; see UNKNOWNS.md.
-      const off = await smsTemplates.switchInheritedRaw(id, { id, isSwitchedOff: true });
+      const off = await smsTemplates.switchInherited(id, false);
       expect(off).toBeSuccess();
       try {
         const platform = await apiAs({ tenant: 'platform', role: 'admin' });
         const atPlatform = await platform.get(id);
         expect(atPlatform).toBeSuccess();
         expect(atPlatform.data?.isSystem).toBe(true);
+        expect(atPlatform.data?.isEffectivelyEnabled).toBe(true);
       } finally {
-        await smsTemplates.switchInheritedRaw(id, { id, isSwitchedOff: false });
+        await smsTemplates.switchInherited(id, true);
       }
 
       const replace = await smsTemplates.replaceSystem(id, {
