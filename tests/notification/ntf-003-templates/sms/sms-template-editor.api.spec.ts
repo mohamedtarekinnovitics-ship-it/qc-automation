@@ -9,6 +9,7 @@ import { draftFrom } from '../../support/sms-templates-api';
 import type { SaveSmsTemplateDraftRequest } from '../../support/sms-template-request-schemas';
 import { Language, PlaceholderType } from '../../support/pinned-dev-enums';
 import { englishText, findInherited, withEnglishText } from '../../support/sms-template-readers';
+import { anonymousApi } from '../../support/anonymous-session';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -405,6 +406,39 @@ test.describe('SMS Template Editor', () => {
       expect(new Set((copy.data?.mandatoryTokens ?? []).map((t) => t.name))).toEqual(
         new Set(mandatory.map((t) => t.name)),
       );
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a request without a Bearer token is refused with 401',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ arrange, sessions, persona, playwright }) => {
+      test.info().annotations.push({
+        type: 'case-mismatch',
+        description:
+          'The title says 401 for a Bearer request; the console gateway answers an empty 400 to any Bearer ' +
+          'request (Mohamed, 2026-11-26). With no session at all it answers 401, also checked.',
+      });
+      const template = await arrange.draftTemplate();
+      const id = template.id!;
+      const version = template.version!;
+      const { baseUrl } = await sessions.for(persona);
+
+      for (const [authorization, status] of [
+        ['Bearer qc-not-a-token', 400],
+        [undefined, 401],
+      ] as const) {
+        const anonymous = await anonymousApi(playwright, baseUrl, persona, authorization);
+        try {
+          const { api } = anonymous;
+          expect(await api.create(arrange.builder().build())).toBeGatewayRefusal(status);
+          expect(await api.saveDraft(id, draftFrom(template), version)).toBeGatewayRefusal(status);
+          expect(await api.publish(id, version)).toBeGatewayRefusal(status);
+          expect(await api.get(id)).toBeGatewayRefusal(status);
+        } finally {
+          await anonymous.dispose();
+        }
+      }
     },
   );
 });

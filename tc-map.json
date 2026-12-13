@@ -152,6 +152,26 @@
     {
       "id": 18450,
       "title": "SMS Template Model || [API] Validate a system template cannot be disabled or deleted and keeps its required placeholders"
+    },
+    {
+      "id": 18527,
+      "title": "SMS Template Versioning || [API] Validate a published version cannot be edited directly"
+    },
+    {
+      "id": 18528,
+      "title": "SMS Template Versioning || [API] Validate a save without the starting version, and a stale save, are refused"
+    },
+    {
+      "id": 18833,
+      "title": "SMS Template Publish and Retire || [API] Validate publishing makes the draft the next current version"
+    },
+    {
+      "id": 18834,
+      "title": "SMS Template Publish and Retire || [API] Validate retiring a published version, and a wrong version number is refused"
+    },
+    {
+      "id": 22375,
+      "title": "SMS Template Editor || [API] Validate a request without a Bearer token is refused with 401"
     }
   ]
 }

@@ -14,4 +14,6 @@ export const errorCatalogue: Record<string, ErrorCatalogueEntry> = {
   // Observed on dev 2026-12-13 (rest-of-Phase-1 Task 2 probe).
   SmsTemplateKeyTaken: { httpStatus: 409, category: 4 },
   SmsTemplateInherited: { httpStatus: 403, category: 3 },
+  SmsTemplateVersionNotFound: { httpStatus: 404, category: 2 },
+  SmsTemplateVersionAlreadyRetired: { httpStatus: 409, category: 4 },
 };

@@ -38,4 +38,5 @@ export const PlaceholderType = {
 export const SmsTemplateVersionStatus = {
   Draft: 1,
   Published: 2,
+  Retired: 3, // observed on dev 2026-12-13 (version 1 after publishing version 2)
 } as const;

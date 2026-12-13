@@ -137,6 +137,25 @@ refused (`400`, `Tokens`, `PredicateValidator`).
 
 ---
 
+## Bug 5: the version history breaks its contract (TC 18833, 18834)
+
+**Severity:** Major (any strict client fails). **Tests:** `sms-template-publish-and-retire.api.spec.ts`, `test.fixme`.
+
+**Actual (dev 2026-12-13):** `POST .../sms-templates/{id}/versions/list` returns `publishedBy` and
+`publishedAt` on every item. Dev's own admin-v1 contract does not list them, so the strict response
+schema refuses the response. Fix: add them to the contract, or stop sending them.
+
+---
+
+## Note: publish and retire behaviour (2026-12-13)
+
+- Publishing version 2 retires version 1 at once (F13). Retired = status `3`.
+- Retiring the only published version is accepted (`200`); the template is left with no current
+  version. Is that intended? (UNKNOWNS.md Q9.)
+- With no session, create/save/publish/get answer `401` with no body; with a Bearer token, `400` with no body.
+
+---
+
 ## Pinned codes (2026-12-13, SMS Template Model)
 
 - Duplicate key at the same level: `409` `SmsTemplateKeyTaken`. The same key from the platform: `200`.
@@ -157,3 +176,6 @@ refused (`400`, `Tokens`, `PredicateValidator`).
 
 - Save on an inherited template: `403` `SmsTemplateInherited` (category 3). Dev gives no If-Match
   token for it (`version: null`); without the header the save is refused `400` for `If-Match`.
+- Version that does not exist: `404` `SmsTemplateVersionNotFound` (category 2).
+- Retiring a retired version: `409` `SmsTemplateVersionAlreadyRetired` (category 4).
+- Save with no `If-Match`: `400`, `If-Match` validation entry.
