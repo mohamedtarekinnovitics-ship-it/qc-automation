@@ -507,3 +507,25 @@ Every test uses the platform persona (the default), arranges through `arrange`, 
   - whether the `__Host-` cookie fallback was needed
   - the follow-up plan scope (rest of Phase 1)
 - [ ] **Step 5: Commit:** `chore(sms): Phase 1 Template Editor slice complete; tc-map refreshed`.
+
+---
+
+## Phase 1 results (closed 2026-12-13)
+
+Full run on dev: 26 passed, 5 skipped, 0 failed (notification-api + web-e2e-chromium). `tc-map.json` holds the 22 case ids.
+
+**Skipped, by design:**
+- 22368, 22370: `test.fixme`, product bugs (dev answers 200 where the cases expect 400).
+- 22371: dev has no inherited SMS template (platform or tenant-a).
+- `[local] 18558` refusal-message check: `test.fixme`; the name field has `maxlength=100`, so the message never shows.
+- `dev-enum-values` retire-field probe: runs only with `QC_PROBES=1`.
+
+**Excluded (`@shared-state`):** 22374, 18562. Dev has no system SMS template either.
+
+**Pinned codes:** 22366 `SmsTemplateNoDraft` (409), 18691 `ConcurrencyConflict` (409), 22369 `names[0].name` + `PredicateValidator` (400), 22372 warning `TextOverOnePart`. 22367 has no code: 400 with the token named only in `responseMessage`.
+
+**Web findings:** the toast is an Ant notification with `role="status"`. The name and message fields now have accessible names (role locators, locator debt cleared). The Preview card and `.ant-form-item-explain-error` still have no testid. The publish refusal for a missing language shows only on that language's tab (`role="alert"`), with no feedback on the other tab.
+
+**Contract:** admin-v1 gained SMS template `DELETE` and bulk routes (2026-12-13). Cleanup still retires; switching it to delete is a follow-up.
+
+**Follow-up scope:** the rest of Phase 1 (`SMS Template Model`, `Versioning`, `Publish and Retire` [API], non-Ready editor web cases), and TC 22375 after its reword.
