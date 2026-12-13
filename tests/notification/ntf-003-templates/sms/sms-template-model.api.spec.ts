@@ -332,6 +332,30 @@ test.describe('SMS Template Model', () => {
     },
   );
 
+  // Split from the fixme case above (Mohamed, 2026-12-13): the both-language steps are not hit by
+  // Bug 4, so they run on their own while the case is fixme.
+  test(
+    '[local] 18694: a both-language template missing Arabic is flagged, and saving both texts clears it',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      const both = arrange.builder().withoutText(Language.Arabic).build();
+      const created = await smsTemplates.create(both);
+      if (created.data?.id) arrange.track(created.data.id, both.key);
+      expect(created).toBeSuccess();
+      const id = created.data!.id!;
+      const read = await smsTemplates.get(id);
+      expect(read.data?.draftLanguagesMissingText).toContain(Language.Arabic);
+
+      const save = await smsTemplates.saveDraft(
+        id,
+        { ...draftFrom(read.data!), texts: bothTexts('Hello {customer_name}', 'مرحبا {customer_name}') },
+        read.data!.version!,
+      );
+      expect(save).toBeSuccess();
+      expect((await smsTemplates.get(id)).data?.draftLanguagesMissingText ?? []).toEqual([]);
+    },
+  );
+
   test(
     'SMS Template Model || [API] Validate supported languages and the default language rules',
     { tag: ['@regression', '@api', '@error-paths'] },
@@ -365,6 +389,22 @@ test.describe('SMS Template Model', () => {
       if (third.data?.id) arrange.track(third.data.id, unsupported.key);
       expect(third.httpStatus).toBe(400);
       expect(third).toHaveValidationError('supportedLanguages');
+    },
+  );
+
+  // Split from the fixme case above (Mohamed, 2026-12-13): the explicit-default step is not hit by Bug 4.
+  test(
+    '[local] 18447: a template created with an explicit default language keeps it, with both texts',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      const explicit = arrange.builder().build();
+      const created = await smsTemplates.create(explicit);
+      expect(created).toBeSuccess();
+      arrange.track(created.data!.id!, explicit.key);
+      const read = await smsTemplates.get(created.data!.id!);
+      expect(read.data?.defaultLanguage).toBe(Language.English);
+      expect(draftText(read.data, Language.English)).toBeTruthy();
+      expect(draftText(read.data, Language.Arabic)).toBeTruthy();
     },
   );
 

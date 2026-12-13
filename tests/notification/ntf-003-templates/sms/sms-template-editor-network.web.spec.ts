@@ -99,6 +99,37 @@ test.describe('SMS Template Editor', () => {
     },
   );
 
+  // Split from the fixme case above (Mohamed, 2026-12-13): everything except the missing offline
+  // message (Bug 6) runs on its own — content kept, nothing saved offline, one save after reconnecting.
+  test(
+    '[local] 14915: after an offline save, reconnecting and saving saves the draft exactly once',
+    { tag: ['@regression', '@web', '@error-paths'] },
+    async ({ page, context, arrange, smsTemplates }) => {
+      const draft = await arrange.draftTemplate();
+      const before = draftText(draft, Language.English);
+      const editor = new SmsTemplateEditorPage(page);
+      await editor.open(draft.id!, englishName(draft));
+      const savedDrafts = countSavedDrafts(page);
+      const text = 'qc automation offline save {customer_name}';
+      try {
+        await editor.messageInput.fill(text);
+        await context.setOffline(true);
+        await editor.saveAsDraft();
+        await expect(editor.messageInput).toHaveValue(text);
+      } finally {
+        await restoreNetwork(page, context);
+      }
+      expect(draftText((await smsTemplates.get(draft.id!)).data, Language.English)).toBe(before);
+
+      await editor.saveAsDraft();
+      await expect(new Toast(page).success).toBeVisible();
+      expect(savedDrafts()).toBe(1);
+      const after = await smsTemplates.get(draft.id!);
+      expect(after.data?.draftVersion).toBe(draft.draftVersion);
+      expect(draftText(after.data, Language.English)).toBe(text);
+    },
+  );
+
   test(
     'SMS Template Editor || Validate SMS template editor shows a retry when it cannot load offline',
     { tag: ['@regression', '@web', '@error-paths'] },
