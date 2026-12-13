@@ -10,6 +10,9 @@ that depends on it. Answer here (or in the ADO case), then remove the TODO.
 | Q3 | 2026-12-13 | `sms-template-model.api.spec.ts` (18448) | 18448 tests a send-time language fallback; no admin API reads a template in a user language. Reword as a send case (NTF-001), or keep fixme? | fixme |
 | Q8 | 2026-12-13 | `sms-templates-api.ts` (`switchInheritedRaw`) | The switch-inherited body is untyped in the contract. Which field switches off/on? | `isSwitchedOff` (guess; test is @shared-state, not run) |
 | Q9 | 2026-12-13 | `sms-template-publish-and-retire.api.spec.ts` (18834) | Dev lets a tenant retire a template's only published version, leaving it with no current version. Allowed, or should it be refused? | not asserted |
+| Q5 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14920) | Auto Translate is not built (no control in the editor on dev). In scope for Phase 1, or later? | fixme |
+| Q6 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14824) | The emoji picker case is Unresolved (not in Figma; no control on dev). Keep, or remove? | fixme |
+| Q7 | 2026-12-13 | `sms-template-editor-blocked.web.spec.ts` (14822) | Code placeholder masking: case Unresolved (G6 vs BR-04), and `otp_code` is not in the catalogue. In scope? | fixme |
 
 ## Case mismatches to reword in ADO
 

@@ -1,0 +1,7 @@
+[
+  { "id": 18563, "title": "SMS Template Editor || Validate a tenant replaces an inherited system template with its own copy" },
+  { "id": 14831, "title": "SMS Template Editor || Validate editing an inherited template is refused" },
+  { "id": 14920, "title": "SMS Template Editor || Validate Auto Translate, the preview and the placeholder picker fail gracefully when unavailable" },
+  { "id": 14824, "title": "SMS Template Editor || Validate the emoji picker" },
+  { "id": 14822, "title": "SMS Template Editor || Validate the preview shows a code placeholder as a placeholder, not masked" }
+]
