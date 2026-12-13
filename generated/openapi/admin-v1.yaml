@@ -65,11 +65,11 @@ tags:
   - name: Branch Roles Management
     description: Role lookup, holders, grant and revoke at one branch
   - name: Staff Administration
-    description: 'Staff accounts: list, create, read, update, delete, restore, unlock, end sessions'
+    description: 'Staff accounts: list, create, read, update, delete, restore, unlock, end sessions, list sessions and end one'
   - name: Invitations
     description: 'Invite a person into your own tenant or branch with the roles you hold; list, retry delivery, revoke (IAM-003-02, ADR-0079)'
   - name: Customer Administration
-    description: 'Customer accounts: list, read, update, delete, restore, unlock, end sessions, masked summaries (customers register themselves, so there is no create)'
+    description: 'Customer accounts: list, read, update, delete, restore, unlock, end sessions, list sessions and end one, masked summaries (customers register themselves, so there is no create)'
   - name: Tenants & Branches
     description: Tenants visible to the caller and the tenant's branches
   - name: Permissions
@@ -710,8 +710,8 @@ paths:
         '400':
           description: |
             - Validation: `names` missing/empty, a language missing, a language twice (`Duplicate`), a name empty or too long (`names[i].Name`, `Length`), description too long. Messages follow `Accept-Language`.
-            - Validation on one entry - note `fieldName` keeps the C# casing after the first segment.
-            - `RuleViolated`: the name is already used in this tenant (either language). `responseData.id` is the empty GUID.
+            - Validation on one entry - `fieldName` is camelCase in every segment (`names[0].name`).
+            - Validation on the clashing language's entry: a name already used in this tenant, or reserved by a deleted role, answers `names[i].name` with `errorCode` `Invalid` and the message unchanged - `i` is that language's index in the `names` sent (15152 Scenario 4, task 32156; it was `RuleViolated` naming no language).
             - `RoleUserTypeRequired`: the caller's own user type is not configured/enabled, so the role would have no type.
           content:
             application/json:
@@ -739,13 +739,13 @@ paths:
                     hasValidationErrors: true
                     timestamp: '2026-10-28T09:15:01Z'
                 ValidationFailed2:
-                  summary: Validation on one entry - note `fieldName` keeps the C# casing after the first segment.
+                  summary: Validation on one entry - `fieldName` is camelCase in every segment (`names[0].name`).
                   value:
                     responseData: null
                     responseCode: 400
                     responseMessage: Validation Errors
                     validationList:
-                      - fieldName: names[0].Name
+                      - fieldName: names[0].name
                         validationMessage: A role name cannot be longer than 200 characters.
                         page: null
                         errorCode: Length
@@ -753,39 +753,36 @@ paths:
                     isSuccess: false
                     hasValidationErrors: true
                     timestamp: '2026-10-28T09:15:08Z'
-                RuleViolated:
-                  summary: '`RuleViolated`: the name is already used in this tenant (either language). `responseData.id` is
-                    the empty GUID.'
+                NameTaken:
+                  summary: 'Validation: a name another role of the tenant already has, on that language''s entry - `names[i].name`, `Invalid`, `i` its index in the `names` sent (here the Arabic one; task 32156).'
                   value:
-                    responseData:
-                      id: 00000000-0000-0000-0000-000000000000
-                      message: A role with this name already exists. Please choose a unique name.
-                      success: false
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A role with this name already exists. Please choose a unique name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[1].name
+                        validationMessage: A role with this name already exists. Please choose a unique name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:09Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
                 NameReservedByDeletedRole:
-                  summary: '`RuleViolated`: a DELETED role of this tenant holds the name - it stays reserved until restored (23797 BR-10).'
+                  summary: 'Validation: a DELETED role of this tenant holds the name - reserved until restored (23797 BR-10) - on that language''s entry.'
                   value:
-                    responseData:
-                      id: 00000000-0000-0000-0000-000000000000
-                      message: A deleted role already has this name. Restore it or choose another name.
-                      success: false
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A deleted role already has this name. Restore it or choose another name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[0].name
+                        validationMessage: A deleted role already has this name. Restore it or choose another name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:09Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
                 RoleUserTypeRequired:
                   summary: '`RoleUserTypeRequired`: the caller''s own user type is not configured/enabled, so the role would
                     have no type.'
@@ -884,8 +881,10 @@ paths:
           description: |
             - Validation: names as `Create`; duplicate ids in `permissionIds` or `userIds` (`Duplicate`).
             - `RolePermissionNotAvailable`: a permission id that is unknown, retired or not this tenant's. Nothing is created.
+            - `RolePermissionExceedsGranularity`: an action-level permission on an Application whose granularity is page/resource-level only (8127 Scenario 16). Nothing is created.
             - `RolePermissionUserTypeMismatch`: a permission bound to another user type.
-            - `RuleViolated`: duplicate name; or a listed user of another user type.
+            - Validation: a name already used (or reserved by a deleted role) answers on its language's `names[i].name`, `Invalid` (task 32156).
+            - `RuleViolated`: a listed user of another user type.
           content:
             application/json:
               schema:
@@ -939,38 +938,36 @@ paths:
                     isSuccess: false
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:14Z'
-                RuleViolated:
-                  summary: '`RuleViolated`: duplicate name; or a listed user of another user type.'
+                NameTaken:
+                  summary: 'Validation: a name another role of the tenant already has, on that language''s entry - `names[i].name`, `Invalid`, `i` its index in the `names` sent (here the Arabic one; task 32156).'
                   value:
-                    responseData:
-                      id: 00000000-0000-0000-0000-000000000000
-                      message: A role with this name already exists. Please choose a unique name.
-                      success: false
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A role with this name already exists. Please choose a unique name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[1].name
+                        validationMessage: A role with this name already exists. Please choose a unique name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:15Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
                 NameReservedByDeletedRole:
-                  summary: '`RuleViolated`: a DELETED role of this tenant holds the name - it stays reserved until restored (23797 BR-10).'
+                  summary: 'Validation: a DELETED role of this tenant holds the name - reserved until restored (23797 BR-10) - on that language''s entry.'
                   value:
-                    responseData:
-                      id: 00000000-0000-0000-0000-000000000000
-                      message: A deleted role already has this name. Restore it or choose another name.
-                      success: false
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A deleted role already has this name. Restore it or choose another name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[0].name
+                        validationMessage: A deleted role already has this name. Restore it or choose another name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:15Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
         '401':
           $ref: '#/components/responses/SessionRequired'
         '403':
@@ -1160,7 +1157,8 @@ paths:
           description: |
             - Validation: names as `Rename`; negative `confirmedHolderCount`; duplicate ids.
             - Malformed `If-Match` (not Base64): a binding error on the header, nothing reaches the handler.
-            - `RuleViolated` (duplicate name, user-type mismatch, last holder of a system role), `RolePermissionNotAvailable`, `RolePermissionUserTypeMismatch`.
+            - Validation: a name already used (or reserved by a deleted role) answers on its language's `names[i].name`, `Invalid` (task 32156).
+            - `RuleViolated` (user-type mismatch, last holder of a system role), `RolePermissionNotAvailable`, `RolePermissionExceedsGranularity` (an action-level permission on a page/resource-level Application), `RolePermissionUserTypeMismatch`.
           content:
             application/json:
               schema:
@@ -2359,7 +2357,7 @@ paths:
         '400':
           description: |
             - Validation: names as `Create`.
-            - `RuleViolated`: the name is used by another role of the tenant.
+            - Validation: a name used by another role of the tenant (or reserved by a deleted one) answers on its language's `names[i].name`, `Invalid`, message unchanged (task 32156).
           content:
             application/json:
               schema:
@@ -2384,36 +2382,36 @@ paths:
                     isSuccess: false
                     hasValidationErrors: true
                     timestamp: '2026-10-28T09:15:01Z'
-                RuleViolated:
-                  summary: '`RuleViolated`: the name is used by another role of the tenant.'
+                NameTaken:
+                  summary: 'Validation: a name another role of the tenant already has, on that language''s entry - `names[i].name`, `Invalid`, `i` its index in the `names` sent (here the Arabic one; task 32156).'
                   value:
-                    responseData:
-                      success: false
-                      message: A role with this name already exists. Please choose a unique name.
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A role with this name already exists. Please choose a unique name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[1].name
+                        validationMessage: A role with this name already exists. Please choose a unique name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:48Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
                 NameReservedByDeletedRole:
-                  summary: '`RuleViolated`: a DELETED role of this tenant holds the name - it stays reserved until restored (23797 BR-10).'
+                  summary: 'Validation: a DELETED role of this tenant holds the name - reserved until restored (23797 BR-10) - on that language''s entry.'
                   value:
-                    responseData:
-                      success: false
-                      message: A deleted role already has this name. Restore it or choose another name.
-                      category: 1
-                      code: RuleViolated
+                    responseData: null
                     responseCode: 400
-                    responseMessage: A deleted role already has this name. Restore it or choose another name.
-                    validationList: null
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: names[0].name
+                        validationMessage: A deleted role already has this name. Restore it or choose another name.
+                        page: null
+                        errorCode: Invalid
                     internalCode: 0
                     isSuccess: false
-                    hasValidationErrors: false
-                    timestamp: '2026-10-28T09:15:48Z'
+                    hasValidationErrors: true
+                    timestamp: '2026-12-12T09:00:00Z'
         '401':
           $ref: '#/components/responses/SessionRequired'
         '403':
@@ -3639,6 +3637,7 @@ paths:
           description: |
             - Validation: empty list (`Required`), duplicates (`Duplicate`), an empty GUID.
             - `RolePermissionNotAvailable`: unknown, retired or not this tenant's.
+            - `RolePermissionExceedsGranularity`: an action-level permission on an Application whose granularity is page/resource-level only (8127 Scenario 16).
             - `RolePermissionUserTypeMismatch`: bound to another user type.
           content:
             application/json:
@@ -6872,7 +6871,7 @@ paths:
       summary: List Pending Invitations in the Caller's Scope
       operationId: adminIdentityInvitationsList
       description: |
-        Pages the pending, unexpired invitations inside the caller's scope (8178): a tenant administrator sees the tenant's, a branch administrator only their branches', and **only of the UserTypes the caller administers** there (owner decision I4). **Newest first (`createdAt` descending) when no sort is named.** A `branchId` filter outside the caller's branches is refused (below) and audited (`admin.invitation.list-refused`). The body is the SDK `QueryOptions` (`pageIndex` from 1, `pageSize`, `filters`, `sort`), as the Roles list. Filterable: `id`, `branchId`, `applicationId`, `contactKind`, `deliveryStatus`, `expiresAt`, `invitedByUserId`, `createdAt`. Sortable: `branchId`, `contactKind`, `deliveryStatus`, `expiresAt`, `createdAt`, `roleCount`. `userTypeId` is on the row but neither filterable nor sortable (a 400, `Unsupported`). The contact is never filterable (personal data). `contact` is shown **in full** (owner decision I16) and never goes in the audit trail; the token never appears. Times are in the caller's offset (`X-Client-Timezone-Offset`). `contactKind`: 1 phone, 2 email. `deliveryStatus`: 1 not dispatched, 2 delivered, 3 failed.
+        Pages the pending, unexpired invitations inside the caller's scope (8178): a tenant administrator sees the tenant's, a branch administrator only their branches', and **only of the UserTypes the caller administers** there (owner decision I4). **Latest to expire first (`expiresAt` descending) when no sort is named** - the same order as newest first while the tenant's validity window is unchanged. A `branchId` filter outside the caller's branches is refused (below) and audited (`admin.invitation.list-refused`). The body is the SDK `QueryOptions` (`pageIndex` from 1, `pageSize`, `filters`, `sort`), as the Roles list. Filterable: `id`, `branchId`, `applicationId`, `contactKind`, `deliveryStatus`, `expiresAt`, `invitedByUserId`, `createdAt`. Sortable: `branchId`, `contactKind`, `deliveryStatus`, `expiresAt`, `createdAt`, `roleCount`. `userTypeId` is on the row but neither filterable nor sortable (a 400, `Unsupported`). The contact is never filterable (personal data). `contact` is shown **in full** (owner decision I16) and never goes in the audit trail; the token never appears. Times are in the caller's offset (`X-Client-Timezone-Offset`). `contactKind`: 1 phone, 2 email. `deliveryStatus`: 1 not dispatched, 2 delivered, 3 failed.
 
         **Permission:** `TNT-INVITATIONS:R`
 
@@ -7360,9 +7359,9 @@ paths:
       summary: Replace a Staff Account's Form
       operationId: adminIdentityStaffUpdate
       description: |
-        Replaces the account's full name and contacts with the form sent - the whole form every time: `fullName` is required on every update (it can be changed, never cleared); `email` and `phone` are the contacts. A contact left out is removed, but the user's sign-in identifier cannot be removed. A masked phone or email echoed back as `List` / `GetById` show it means unchanged; any other masked-looking value is refused 400 on that member (error code `Invalid`). `isActive` is optional: `false` deactivates the account (every session ends), `true` activates it, absent or `null` leaves it as it is. `password` is optional: sent, it replaces the current password and ends every session the account holds; absent or `null` leaves it alone. Any other member - the retired `fields` object included - is a validation 400 naming it (`Unsupported`). Home branch and user type are not editable. A changed contact is checked unique and recorded verified by the administrator's assertion. Sending an unchanged form is a success with no audit entry. **Optional `If-Match`:** send the `version` from `GET /api/admin/v1/identity/staff/{id}` back unchanged (opaque Base64, bare or as a quoted entity-tag). If the account changed since that read, the edit is refused 409 `ConcurrencyConflict` before anything is judged or saved, with no audit entry (with `isActive` in the form, the answer is the lost state change, recorded `admin.user.state-change-refused`). *Any* write to the account moves its version - another administrator's edit, the person's own profile or preferences save, a sign-in being recorded, a platform's write to its own columns - so on a 409 re-read and resend. Without the header the edit is not checked against a read (as before), and the server's optimistic check still answers 409 `ConcurrencyConflict` when another change lands during the save. A header that is not Base64 is a validation 400 naming `If-Match`, and nothing runs. A `version` member in the body is not the header: it is refused like any other unknown member (`Unsupported`). Hold-to-act: an account holding permissions the caller lacks, or the caller's own account, is refused 403.
+        Replaces the account's full name and contacts with the form sent - the whole form every time: `fullName` is required on every update (it can be changed, never cleared); `email` and `phone` are the contacts. A contact left out is removed, but the user's sign-in identifier cannot be removed. A masked phone or email echoed back as `List` / `GetById` show it means unchanged; any other masked-looking value is refused 400 on that member (error code `Invalid`). `isActive` is optional: `false` deactivates the account (every session ends), `true` activates it, absent or `null` leaves it as it is. Send `isActive` only to change the state: `true` on an active account is 409 `UserAlreadyActive` and `false` on an inactive one 409 `UserAlreadyInactive` (story 8168 Scenario 2) - the whole request is refused, nothing in it applies, it is recorded `admin.user.state-change-refused` and it is never held for approval. `password` is optional: sent, it replaces the current password and ends every session the account holds; absent or `null` leaves it alone. Any other member - the retired `fields` object included - is a validation 400 naming it (`Unsupported`). Home branch and user type are not editable. A changed contact is checked unique and recorded verified by the administrator's assertion. Sending an unchanged form is a success with no audit entry. **Optional `If-Match`:** send the `version` from `GET /api/admin/v1/identity/staff/{id}` back unchanged (opaque Base64, bare or as a quoted entity-tag). If the account changed since that read, the edit is refused 409 `ConcurrencyConflict` before anything is judged or saved, with no audit entry (with `isActive` in the form, the answer is the lost state change, recorded `admin.user.state-change-refused`). *Any* write to the account moves its version - another administrator's edit, the person's own profile or preferences save, a sign-in being recorded, a platform's write to its own columns - so on a 409 re-read and resend. Without the header the edit is not checked against a read (as before), and the server's optimistic check still answers 409 `ConcurrencyConflict` when another change lands during the save. A header that is not Base64 is a validation 400 naming `If-Match`, and nothing runs. A `version` member in the body is not the header: it is refused like any other unknown member (`Unsupported`). Hold-to-act: an account holding permissions the caller lacks, or the caller's own account, is refused 403.
 
-        It is held only when the update deactivates the account (`isActive: false`); any other update applies at once. Where the deployment lists this act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
+        It is held only when the update deactivates the account (`isActive: false`) or activates it (`isActive: true`), each listed on its own; any other update applies at once. Where the deployment lists the act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
 
         **Permission:** `TNT-STAFF:U`
 
@@ -7548,6 +7547,8 @@ paths:
             - UserIdentifierTaken - another account holds the new email or phone.
             - UserDeleted - the account is soft-deleted; restore it first.
             - ConcurrencyConflict - the account changed while the form was open, or the `If-Match` sent is no longer the account's `version`; re-read and resend.
+            - UserAlreadyActive - `isActive: true` on an account that is already active; nothing applied.
+            - UserAlreadyInactive - `isActive: false` on an account that is already inactive; nothing applied.
           content:
             application/json:
               schema:
@@ -7598,6 +7599,36 @@ paths:
                     isSuccess: false
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:00Z'
+                UserAlreadyActive:
+                  summary: UserAlreadyActive - the account is already active; nothing applied.
+                  value:
+                    responseData:
+                      success: false
+                      message: This account is already active.
+                      category: 4
+                      code: UserAlreadyActive
+                    responseCode: 409
+                    responseMessage: This account is already active.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-12T09:15:00Z'
+                UserAlreadyInactive:
+                  summary: UserAlreadyInactive - the account is already inactive; nothing applied.
+                  value:
+                    responseData:
+                      success: false
+                      message: This account is already inactive.
+                      category: 4
+                      code: UserAlreadyInactive
+                    responseCode: 409
+                    responseMessage: This account is already inactive.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-12T09:15:00Z'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -8393,6 +8424,369 @@ paths:
         '502':
           $ref: '#/components/responses/UpstreamUnavailable'
       x-gateway-route: admin-identity-staff-end-sessions
+
+  /api/admin/v1/identity/staff/sessions:
+    post:
+      tags:
+        - Staff Administration
+      summary: List the Live Sessions of a Staff Account
+      operationId: adminIdentityStaffListSessions
+      description: |
+        One page of the account's **live** sessions in the caller's tenant, newest activity first, so an administrator can end one (`end-session`). Each row: `sessionId`, `clientApplicationId`, `clientApplicationName`, `branchId`, `startedAt`, `lastRefreshedAt` (both in the caller's offset), `isImpersonation`, and the account's `userId`, `fullName`, `email` (plain) and `phone` (**always masked**, `+2010•••••01`, as the summaries answer it). Never a refresh-token hash, family id or credential id. The body is `userId` (required) and `queryOptions`: `pageIndex` from 1, `pageSize` 1-100; `filters` on `sessionId`, `clientApplicationId`, `branchId`, `isImpersonation`; `sort` on `lastRefreshedAt` only - any other field is a 400 (`Unsupported`). Branch scope is decided by the **account's** home branch, never the session's. Hold-to-act and own-account rules as Update.
+
+        **Permission:** `TNT-STAFF:R`
+
+        **Branch-scoped:** the caller's branch scope bounds what is read or changed.
+
+        **Upstream:** Core.Identity `POST /api/Staff/ListSessions`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSessionListRequest'
+            examples:
+              firstPage:
+                summary: The account's live sessions, first page
+                value:
+                  userId: 01a103df-df19-7399-8406-a58c0eb98294
+                  queryOptions:
+                    pageIndex: 1
+                    pageSize: 20
+                    filters: []
+                    sort: []
+              supportSessions:
+                summary: Support (impersonation) sessions only, least recently active first
+                value:
+                  userId: 01a103df-df19-7399-8406-a58c0eb98294
+                  queryOptions:
+                    pageIndex: 1
+                    pageSize: 20
+                    filters:
+                      - field: isImpersonation
+                        operator: eq
+                        value: 'true'
+                    sort:
+                      - field: lastRefreshedAt
+                        direction: asc
+      responses:
+        '200':
+          description: One page of the account's live sessions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/PagedListOfUserSessionResponse'
+              example:
+                responseData:
+                  pageIndex: 1
+                  pageSize: 20
+                  totalCount: 1
+                  totalPages: 1
+                  hasPreviousPage: false
+                  hasNextPage: false
+                  items:
+                    - sessionId: 3f6c2a1e-8b7d-4e5f-9a0b-1c2d3e4f5a6b
+                      clientApplicationId: 5b2e9c41-7d3a-4f60-8e1b-2a9c0d4e6f71
+                      clientApplicationName: Admin Console
+                      branchId: null
+                      startedAt: '2026-12-11T08:02:11+02:00'
+                      lastRefreshedAt: '2026-12-11T09:14:40+02:00'
+                      isImpersonation: false
+                      userId: 01a103df-df19-7399-8406-a58c0eb98294
+                      fullName: Tenant A Administrator
+                      email: admin@tenant-a.dev-innovitics.com
+                      phone: +2010•••••01
+                responseCode: 200
+                responseMessage: Success
+                validationList: null
+                internalCode: 0
+                isSuccess: true
+                hasValidationErrors: false
+                timestamp: '2026-12-11T09:15:00Z'
+        '400':
+          description: |
+            - `userId` missing or empty: `userId`, `Required`, "The supplied user identifier is not a valid key."
+            - A filter or sort field the list does not offer: `queryOptions.filters[i].field` / `queryOptions.sort[i].field`, `Unsupported`.
+            - A filter value that cannot be read for its field, or the paging limits (`pageSize` 1-100, `pageIndex` from 1), as the account list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                ValidationFailed:
+                  summary: '`userId` missing or empty.'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: userId
+                        validationMessage: The supplied user identifier is not a valid key.
+                        page: null
+                        errorCode: Required
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-12-11T09:15:00Z'
+                ValidationFailed2:
+                  summary: A filter or sort field the list does not offer.
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: queryOptions.filters[0].field
+                        validationMessage: This list does not support that filter or sort.
+                        page: null
+                        errorCode: Unsupported
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-12-11T09:15:00Z'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-STAFF:R`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+            - UserBeyondCallerAuthority (audited).
+            - UserOwnAccount (audited): your own sessions are not listed here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                UserBeyondCallerAuthority:
+                  summary: UserBeyondCallerAuthority (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This account holds permissions you do not hold, so you cannot change it.
+                      category: 3
+                      code: UserBeyondCallerAuthority
+                    responseCode: 403
+                    responseMessage: This account holds permissions you do not hold, so you cannot change it.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                UserOwnAccount:
+                  summary: UserOwnAccount (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: Your own account is changed from your profile, not from user administration.
+                      category: 3
+                      code: UserOwnAccount
+                    responseCode: 403
+                    responseMessage: Your own account is changed from your profile, not from user administration.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '404':
+          description: The account is outside the caller's scope or reach (another tenant, a branch outside their scope, or an account that is not staff) or does not exist - one answer, `responseData` null; out-of-scope attempts are audited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              example:
+                responseData: null
+                responseCode: 404
+                responseMessage: The account was not found.
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: '2026-12-11T09:15:00Z'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-staff-sessions
+
+  /api/admin/v1/identity/staff/{id}/end-session:
+    post:
+      tags:
+        - Staff Administration
+      summary: End One Session of a Staff Account
+      operationId: adminIdentityStaffEndSession
+      description: |
+        Ends one session of the account (`sessionId` from the session list); its other sessions stay live. It is silent to the account: the user is not notified, and access tokens already issued run to their expiry (15 minutes). A session that has already ended is a success and changes nothing. Every not-found cause - no such session, a purged one, another tenant's, another account's, or an account outside the caller's scope - is the same 404 `AdminSessionNotFound` (audited). Branch scope is decided by the **account's** home branch. Hold-to-act and own-account rules as Update. `{id}` is the account.
+
+        Where the deployment lists this act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
+
+        **Permission:** `TNT-STAFF:U` (held at the tenant or at the account's branch)
+
+        **Upstream:** Core.Identity `POST /api/Staff/EndSession/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EndUserSessionRequest'
+            example:
+              sessionId: 3f6c2a1e-8b7d-4e5f-9a0b-1c2d3e4f5a6b
+      responses:
+        '200':
+          description: The session ended (or had already ended). Where the deployment lists this act for dual control, the answer is the `heldForApproval` example instead.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        oneOf:
+                          - $ref: '#/components/schemas/OperationResult'
+                          - $ref: '#/components/schemas/DualControlHeldResult'
+              examples:
+                applied:
+                  summary: The act was carried out.
+                  value:
+                    responseData:
+                      success: true
+                      message: The session has been ended. The user is not notified.
+                      category: 0
+                      code: null
+                    responseCode: 200
+                    responseMessage: Success
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: true
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                heldForApproval:
+                  summary: Held for dual control - nothing changed, a different administrator must approve.
+                  description: Returned only where the deployment lists this act for dual control. `data` is `DualControlHeldData`; the approval is decided through the approvals routes.
+                  value:
+                    responseData:
+                      success: true
+                      message: This action requires dual control and has been submitted for approval.
+                      category: 0
+                      code: null
+                      data:
+                        status: pending-approval
+                        approvalId: 7c1e5a2d-93b4-4f6a-8d0e-2b5f6a1c9e34
+                    responseCode: 200
+                    responseMessage: Success
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: true
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '400':
+          description: '`sessionId` missing or empty: `sessionId`, `Required`, "The session identifier is not valid."'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              example:
+                responseData: null
+                responseCode: 400
+                responseMessage: Validation Errors
+                validationList:
+                  - fieldName: sessionId
+                    validationMessage: The session identifier is not valid.
+                    page: null
+                    errorCode: Required
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: true
+                timestamp: '2026-12-11T09:15:00Z'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-STAFF:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+            - UserBeyondCallerAuthority (audited).
+            - UserOwnAccount (audited).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                UserBeyondCallerAuthority:
+                  summary: UserBeyondCallerAuthority (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This account holds permissions you do not hold, so you cannot change it.
+                      category: 3
+                      code: UserBeyondCallerAuthority
+                    responseCode: 403
+                    responseMessage: This account holds permissions you do not hold, so you cannot change it.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                UserOwnAccount:
+                  summary: UserOwnAccount (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: Your own account is changed from your profile, not from user administration.
+                      category: 3
+                      code: UserOwnAccount
+                    responseCode: 403
+                    responseMessage: Your own account is changed from your profile, not from user administration.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '404':
+          description: |
+            AdminSessionNotFound (audited) - one answer whatever the cause: the session does not exist or was purged, is another tenant's or another account's, or the account is outside the caller's scope or reach (another tenant, a branch outside their scope, or an account that is not staff). Reload the account's sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                AdminSessionNotFound:
+                  summary: AdminSessionNotFound (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This session could not be ended.
+                      category: 2
+                      code: AdminSessionNotFound
+                    responseCode: 404
+                    responseMessage: This session could not be ended.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-staff-end-session
 
   /api/admin/v1/identity/staff/{id}/reset-credential:
     post:
@@ -9203,9 +9597,9 @@ paths:
       summary: Replace a Customer Account's Form
       operationId: adminIdentityCustomersUpdate
       description: |
-        Replaces the account's full name and contacts with the form sent - the whole form every time: `fullName` is required on every update (it can be changed, never cleared); `email` and `phone` are the contacts. A contact left out is removed, but the user's sign-in identifier cannot be removed. A masked phone or email echoed back as `List` / `GetById` show it means unchanged; any other masked-looking value is refused 400 on that member (error code `Invalid`). `isActive` is optional: `false` deactivates the account (every session ends), `true` activates it, absent or `null` leaves it as it is. `password` is optional: sent, it replaces the current password and ends every session the account holds; absent or `null` leaves it alone. Any other member - the retired `fields` object included - is a validation 400 naming it (`Unsupported`). Home branch and user type are not editable. A changed contact is checked unique and recorded verified by the administrator's assertion. Sending an unchanged form is a success with no audit entry. **Optional `If-Match`:** send the `version` from `GET /api/admin/v1/identity/customers/{id}` back unchanged (opaque Base64, bare or as a quoted entity-tag). If the account changed since that read, the edit is refused 409 `ConcurrencyConflict` before anything is judged or saved, with no audit entry (with `isActive` in the form, the answer is the lost state change, recorded `admin.user.state-change-refused`). *Any* write to the account moves its version - another administrator's edit, the person's own profile or preferences save, a sign-in being recorded, a platform's write to its own columns - so on a 409 re-read and resend. Without the header the edit is not checked against a read (as before), and the server's optimistic check still answers 409 `ConcurrencyConflict` when another change lands during the save. A header that is not Base64 is a validation 400 naming `If-Match`, and nothing runs. A `version` member in the body is not the header: it is refused like any other unknown member (`Unsupported`). Hold-to-act: an account holding permissions the caller lacks, or the caller's own account, is refused 403.
+        Replaces the account's full name and contacts with the form sent - the whole form every time: `fullName` is required on every update (it can be changed, never cleared); `email` and `phone` are the contacts. A contact left out is removed, but the user's sign-in identifier cannot be removed. A masked phone or email echoed back as `List` / `GetById` show it means unchanged; any other masked-looking value is refused 400 on that member (error code `Invalid`). `isActive` is optional: `false` deactivates the account (every session ends), `true` activates it, absent or `null` leaves it as it is. Send `isActive` only to change the state: `true` on an active account is 409 `UserAlreadyActive` and `false` on an inactive one 409 `UserAlreadyInactive` (story 8168 Scenario 2) - the whole request is refused, nothing in it applies, it is recorded `admin.user.state-change-refused` and it is never held for approval. `password` is optional: sent, it replaces the current password and ends every session the account holds; absent or `null` leaves it alone. Any other member - the retired `fields` object included - is a validation 400 naming it (`Unsupported`). Home branch and user type are not editable. A changed contact is checked unique and recorded verified by the administrator's assertion. Sending an unchanged form is a success with no audit entry. **Optional `If-Match`:** send the `version` from `GET /api/admin/v1/identity/customers/{id}` back unchanged (opaque Base64, bare or as a quoted entity-tag). If the account changed since that read, the edit is refused 409 `ConcurrencyConflict` before anything is judged or saved, with no audit entry (with `isActive` in the form, the answer is the lost state change, recorded `admin.user.state-change-refused`). *Any* write to the account moves its version - another administrator's edit, the person's own profile or preferences save, a sign-in being recorded, a platform's write to its own columns - so on a 409 re-read and resend. Without the header the edit is not checked against a read (as before), and the server's optimistic check still answers 409 `ConcurrencyConflict` when another change lands during the save. A header that is not Base64 is a validation 400 naming `If-Match`, and nothing runs. A `version` member in the body is not the header: it is refused like any other unknown member (`Unsupported`). Hold-to-act: an account holding permissions the caller lacks, or the caller's own account, is refused 403.
 
-        It is held only when the update deactivates the account (`isActive: false`); any other update applies at once. Where the deployment lists this act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
+        It is held only when the update deactivates the account (`isActive: false`) or activates it (`isActive: true`), each listed on its own; any other update applies at once. Where the deployment lists the act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
 
         **Permission:** `TNT-CUSTOMERS:U`
 
@@ -9391,6 +9785,8 @@ paths:
             - UserIdentifierTaken - another account holds the new email or phone.
             - UserDeleted - the account is soft-deleted; restore it first.
             - ConcurrencyConflict - the account changed while the form was open, or the `If-Match` sent is no longer the account's `version`; re-read and resend.
+            - UserAlreadyActive - `isActive: true` on an account that is already active; nothing applied.
+            - UserAlreadyInactive - `isActive: false` on an account that is already inactive; nothing applied.
           content:
             application/json:
               schema:
@@ -9441,6 +9837,36 @@ paths:
                     isSuccess: false
                     hasValidationErrors: false
                     timestamp: '2026-10-28T09:15:00Z'
+                UserAlreadyActive:
+                  summary: UserAlreadyActive - the account is already active; nothing applied.
+                  value:
+                    responseData:
+                      success: false
+                      message: This account is already active.
+                      category: 4
+                      code: UserAlreadyActive
+                    responseCode: 409
+                    responseMessage: This account is already active.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-12T09:15:00Z'
+                UserAlreadyInactive:
+                  summary: UserAlreadyInactive - the account is already inactive; nothing applied.
+                  value:
+                    responseData:
+                      success: false
+                      message: This account is already inactive.
+                      category: 4
+                      code: UserAlreadyInactive
+                    responseCode: 409
+                    responseMessage: This account is already inactive.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-12T09:15:00Z'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -10236,6 +10662,369 @@ paths:
         '502':
           $ref: '#/components/responses/UpstreamUnavailable'
       x-gateway-route: admin-identity-customers-end-sessions
+
+  /api/admin/v1/identity/customers/sessions:
+    post:
+      tags:
+        - Customer Administration
+      summary: List the Live Sessions of a Customer Account
+      operationId: adminIdentityCustomersListSessions
+      description: |
+        One page of the account's **live** sessions in the caller's tenant, newest activity first, so an administrator can end one (`end-session`). Each row: `sessionId`, `clientApplicationId`, `clientApplicationName`, `branchId`, `startedAt`, `lastRefreshedAt` (both in the caller's offset), `isImpersonation`, and the account's `userId`, `fullName`, `email` (plain) and `phone` (**always masked**, `+2010•••••01`, as the summaries answer it). Never a refresh-token hash, family id or credential id. The body is `userId` (required) and `queryOptions`: `pageIndex` from 1, `pageSize` 1-100; `filters` on `sessionId`, `clientApplicationId`, `branchId`, `isImpersonation`; `sort` on `lastRefreshedAt` only - any other field is a 400 (`Unsupported`). Branch scope is decided by the **account's** home branch, never the session's. Hold-to-act and own-account rules as Update.
+
+        **Permission:** `TNT-CUSTOMERS:R`
+
+        **Branch-scoped:** the caller's branch scope bounds what is read or changed.
+
+        **Upstream:** Core.Identity `POST /api/Customer/ListSessions`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSessionListRequest'
+            examples:
+              firstPage:
+                summary: The account's live sessions, first page
+                value:
+                  userId: 01a103df-df19-7399-8406-a58c0eb98294
+                  queryOptions:
+                    pageIndex: 1
+                    pageSize: 20
+                    filters: []
+                    sort: []
+              supportSessions:
+                summary: Support (impersonation) sessions only, least recently active first
+                value:
+                  userId: 01a103df-df19-7399-8406-a58c0eb98294
+                  queryOptions:
+                    pageIndex: 1
+                    pageSize: 20
+                    filters:
+                      - field: isImpersonation
+                        operator: eq
+                        value: 'true'
+                    sort:
+                      - field: lastRefreshedAt
+                        direction: asc
+      responses:
+        '200':
+          description: One page of the account's live sessions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/PagedListOfUserSessionResponse'
+              example:
+                responseData:
+                  pageIndex: 1
+                  pageSize: 20
+                  totalCount: 1
+                  totalPages: 1
+                  hasPreviousPage: false
+                  hasNextPage: false
+                  items:
+                    - sessionId: 3f6c2a1e-8b7d-4e5f-9a0b-1c2d3e4f5a6b
+                      clientApplicationId: 5b2e9c41-7d3a-4f60-8e1b-2a9c0d4e6f71
+                      clientApplicationName: Admin Console
+                      branchId: null
+                      startedAt: '2026-12-11T08:02:11+02:00'
+                      lastRefreshedAt: '2026-12-11T09:14:40+02:00'
+                      isImpersonation: false
+                      userId: 01a103df-df19-7399-8406-a58c0eb98294
+                      fullName: Tenant A Administrator
+                      email: admin@tenant-a.dev-innovitics.com
+                      phone: +2010•••••01
+                responseCode: 200
+                responseMessage: Success
+                validationList: null
+                internalCode: 0
+                isSuccess: true
+                hasValidationErrors: false
+                timestamp: '2026-12-11T09:15:00Z'
+        '400':
+          description: |
+            - `userId` missing or empty: `userId`, `Required`, "The supplied user identifier is not a valid key."
+            - A filter or sort field the list does not offer: `queryOptions.filters[i].field` / `queryOptions.sort[i].field`, `Unsupported`.
+            - A filter value that cannot be read for its field, or the paging limits (`pageSize` 1-100, `pageIndex` from 1), as the account list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                ValidationFailed:
+                  summary: '`userId` missing or empty.'
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: userId
+                        validationMessage: The supplied user identifier is not a valid key.
+                        page: null
+                        errorCode: Required
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-12-11T09:15:00Z'
+                ValidationFailed2:
+                  summary: A filter or sort field the list does not offer.
+                  value:
+                    responseData: null
+                    responseCode: 400
+                    responseMessage: Validation Errors
+                    validationList:
+                      - fieldName: queryOptions.filters[0].field
+                        validationMessage: This list does not support that filter or sort.
+                        page: null
+                        errorCode: Unsupported
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: true
+                    timestamp: '2026-12-11T09:15:00Z'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-CUSTOMERS:R`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+            - UserBeyondCallerAuthority (audited).
+            - UserOwnAccount (audited): your own sessions are not listed here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                UserBeyondCallerAuthority:
+                  summary: UserBeyondCallerAuthority (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This account holds permissions you do not hold, so you cannot change it.
+                      category: 3
+                      code: UserBeyondCallerAuthority
+                    responseCode: 403
+                    responseMessage: This account holds permissions you do not hold, so you cannot change it.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                UserOwnAccount:
+                  summary: UserOwnAccount (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: Your own account is changed from your profile, not from user administration.
+                      category: 3
+                      code: UserOwnAccount
+                    responseCode: 403
+                    responseMessage: Your own account is changed from your profile, not from user administration.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '404':
+          description: The account is outside the caller's scope or reach (another tenant, a branch outside their scope, or an account that is not a customer's) or does not exist - one answer, `responseData` null; out-of-scope attempts are audited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              example:
+                responseData: null
+                responseCode: 404
+                responseMessage: The account was not found.
+                validationList: null
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: false
+                timestamp: '2026-12-11T09:15:00Z'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-customers-sessions
+
+  /api/admin/v1/identity/customers/{id}/end-session:
+    post:
+      tags:
+        - Customer Administration
+      summary: End One Session of a Customer Account
+      operationId: adminIdentityCustomersEndSession
+      description: |
+        Ends one session of the account (`sessionId` from the session list); its other sessions stay live. It is silent to the account: the user is not notified, and access tokens already issued run to their expiry (15 minutes). A session that has already ended is a success and changes nothing. Every not-found cause - no such session, a purged one, another tenant's, another account's, or an account outside the caller's scope - is the same 404 `AdminSessionNotFound` (audited). Branch scope is decided by the **account's** home branch. Hold-to-act and own-account rules as Update. `{id}` is the account.
+
+        Where the deployment lists this act for dual control, it is held instead: nothing changes and the answer carries `data.status = pending-approval` and the approval id; a different administrator approves it.
+
+        **Permission:** `TNT-CUSTOMERS:U` (held at the tenant or at the account's branch)
+
+        **Upstream:** Core.Identity `POST /api/Customer/EndSession/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EndUserSessionRequest'
+            example:
+              sessionId: 3f6c2a1e-8b7d-4e5f-9a0b-1c2d3e4f5a6b
+      responses:
+        '200':
+          description: The session ended (or had already ended). Where the deployment lists this act for dual control, the answer is the `heldForApproval` example instead.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        oneOf:
+                          - $ref: '#/components/schemas/OperationResult'
+                          - $ref: '#/components/schemas/DualControlHeldResult'
+              examples:
+                applied:
+                  summary: The act was carried out.
+                  value:
+                    responseData:
+                      success: true
+                      message: The session has been ended. The user is not notified.
+                      category: 0
+                      code: null
+                    responseCode: 200
+                    responseMessage: Success
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: true
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                heldForApproval:
+                  summary: Held for dual control - nothing changed, a different administrator must approve.
+                  description: Returned only where the deployment lists this act for dual control. `data` is `DualControlHeldData`; the approval is decided through the approvals routes.
+                  value:
+                    responseData:
+                      success: true
+                      message: This action requires dual control and has been submitted for approval.
+                      category: 0
+                      code: null
+                      data:
+                        status: pending-approval
+                        approvalId: 7c1e5a2d-93b4-4f6a-8d0e-2b5f6a1c9e34
+                    responseCode: 200
+                    responseMessage: Success
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: true
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '400':
+          description: '`sessionId` missing or empty: `sessionId`, `Required`, "The session identifier is not valid."'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              example:
+                responseData: null
+                responseCode: 400
+                responseMessage: Validation Errors
+                validationList:
+                  - fieldName: sessionId
+                    validationMessage: The session identifier is not valid.
+                    page: null
+                    errorCode: Required
+                internalCode: 0
+                isSuccess: false
+                hasValidationErrors: true
+                timestamp: '2026-12-11T09:15:00Z'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: |
+            - Gateway: Forbidden: the session lacks `TNT-CUSTOMERS:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.
+            - UserBeyondCallerAuthority (audited).
+            - UserOwnAccount (audited).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                UserBeyondCallerAuthority:
+                  summary: UserBeyondCallerAuthority (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This account holds permissions you do not hold, so you cannot change it.
+                      category: 3
+                      code: UserBeyondCallerAuthority
+                    responseCode: 403
+                    responseMessage: This account holds permissions you do not hold, so you cannot change it.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+                UserOwnAccount:
+                  summary: UserOwnAccount (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: Your own account is changed from your profile, not from user administration.
+                      category: 3
+                      code: UserOwnAccount
+                    responseCode: 403
+                    responseMessage: Your own account is changed from your profile, not from user administration.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '404':
+          description: |
+            AdminSessionNotFound (audited) - one answer whatever the cause: the session does not exist or was purged, is another tenant's or another account's, or the account is outside the caller's scope or reach (another tenant, a branch outside their scope, or an account that is not a customer's). Reload the account's sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+              examples:
+                AdminSessionNotFound:
+                  summary: AdminSessionNotFound (audited).
+                  value:
+                    responseData:
+                      success: false
+                      message: This session could not be ended.
+                      category: 2
+                      code: AdminSessionNotFound
+                    responseCode: 404
+                    responseMessage: This session could not be ended.
+                    validationList: null
+                    internalCode: 0
+                    isSuccess: false
+                    hasValidationErrors: false
+                    timestamp: '2026-12-11T09:15:00Z'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-customers-end-session
 
   /api/admin/v1/identity/customers/summaries:
     post:
@@ -12682,7 +13471,7 @@ paths:
       summary: Retire an Application
       operationId: adminIdentityApplicationsRetire
       description: |
-        Retires (soft-deletes) an Application: it stops being found and offered. **An Application the seed still declares is restored by the next deploy** - the seed is authoritative for what exists - so retiring one for good also means removing it from the seed. There is no route to create or edit an Application: that is a re-seed.
+        Retires (soft-deletes) an Application: it stops being found and offered, and a request presenting its client identifiers is rejected. The retirement is recorded (`tenancy.application.deactivated`). Return it to service without a re-seed with `PUT .../applications/{id}/reactivate`. **An Application the seed still declares is restored by the next deploy** - the seed is authoritative for what exists - so retiring one for good also means removing it from the seed. There is no route to create or edit an Application: that is a re-seed.
 
         **Permission:** `ADM-APPLICATIONS:U`
 
@@ -12747,6 +13536,79 @@ paths:
         '502':
           $ref: '#/components/responses/UpstreamUnavailable'
       x-gateway-route: admin-identity-applications-retire
+
+  /api/admin/v1/identity/applications/{id}/reactivate:
+    put:
+      tags:
+        - Tenants & Branches
+      summary: Reactivate a Retired Application
+      operationId: adminIdentityApplicationsReactivate
+      description: |
+        Returns a retired Application to service without a re-seed (8127 BR-31, Scenario 18): requests presenting its client identifiers resolve again. Nothing else about the Application changes - its shape is the seed's. The reactivation is recorded (`tenancy.application.reactivated`). No body.
+
+        **Permission:** `ADM-APPLICATIONS:U` (the super administrator, as for retiring)
+
+        **Upstream:** Core.Identity `PUT /api/ClientApplication/Reactivate/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The retired Application's key.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: Reactivated. `responseData.success` is `true`.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResult'
+              example:
+                responseData:
+                  success: true
+                  message: null
+                  category: 0
+                  code: null
+                responseCode: 200
+                responseMessage: Success
+                validationList: null
+                internalCode: 0
+                isSuccess: true
+                hasValidationErrors: false
+                timestamp: '2026-12-12T10:31:00Z'
+        '400':
+          description: |
+            - Validation: the key is the empty GUID ("The supplied application identifier is not a valid key.").
+            - `RuleViolated`: the Application is not retired, so there is nothing to reactivate; nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-APPLICATIONS:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF: 1` missing). Empty body.'
+        '404':
+          description: No Application, retired or not, has that key ("The requested application was not found."). `responseData` is null and there is no `code`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
+      x-gateway-route: admin-identity-applications-reactivate
 
   /api/admin/v1/identity/applications/by-client-id/{clientId}:
     get:
@@ -13063,7 +13925,7 @@ paths:
       summary: Read the Applications as a Tenant Is Served Them
       operationId: adminIdentityTenantApplicationsGet
       description: |
-        Every Application the tenant inherits, as that tenant is actually served it with its own toggles applied: whether it is offered at all (`isEnabled` - the platform's and the tenant's switches already combined), the channels, and the methods with the tenant's decisions (`overriddenByTenant` says the tenant switched one off), plus the enterprise identity providers it gets (name, protocol, level and status - never settings or credentials). `source` says which level answered: `1` the tenant's own replacement, `2` the platform record under the tenant's toggles, `3` the platform record unchanged. An Application whose inheritance the platform switched off is not listed for a tenant.
+        Every Application the tenant inherits, as that tenant is actually served it with its own toggles applied: whether it is offered at all (`isEnabled` - the platform's and the tenant's switches already combined), the channels, and the methods with the tenant's decisions (`overriddenByTenant` says the tenant switched one off), plus the identity providers it gets: the enterprise ones, then the social ones the Application is seeded with (name, kind, protocol, level, status and whether it is `live` - never settings or credentials). A `Social` row is read-only for a tenant: it has no per-provider switch, only the coarse Social method toggle. `live: false` marks a provider that is not live here (the dummy standing in for one without client credentials, or one this host cannot start); show it as text, not colour alone. `source` says which level answered: `1` the tenant's own replacement, `2` the platform record under the tenant's toggles, `3` the platform record unchanged. An Application whose inheritance the platform switched off is not listed for a tenant.
 
         A tenant administrator reads their own tenant; the super administrator any tenant. Another tenant the caller's role does not reach reads as an empty list - the API never confirms that tenant's data exists. Omitting `tenantId` reads tenant `0`, the platform.
 
@@ -13122,7 +13984,17 @@ paths:
                     verifiedBy: null
                     offersImpersonation: false
                     offersSelfServiceRecovery: true
-                    identityProviders: []
+                    updatesEmailFromProvider: true
+                    identityProviders:
+                      - code: google
+                        names:
+                          ar: جوجل
+                          en: Google
+                        kind: Social
+                        protocol: OIDC
+                        level: Application
+                        status: Enabled
+                        live: false
                 responseCode: 200
                 responseMessage: Success
                 validationList: null
@@ -24031,6 +24903,92 @@ header or footer they use — a number, never their names.'
           $ref: '#/components/responses/NotificationServerError'
         '502':
           $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/email-provider-instances/test:
+    post:
+      tags:
+        - 'Notifications: Email provider instances'
+      summary: 'Tests an instance before it is saved, with the settings typed in the creation form, by a real send to an address the caller names.'
+      operationId: adminNotificationsEmailProviderInstancesTestPost
+      description: |
+        **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
+
+        **Upstream:** Core.Notification `POST /api/v1/EmailProviderInstances/TestNewEmailProviderInstance`
+
+        Nothing is saved but the test record; the credentials are used for this one send and never kept or returned. The answer is the same as for a saved instance's test (`POST …/email-provider-instances/{id}/test`): the gateway's answer is the data of a 200, whatever it said — accepted, refused, unreachable or timed out — with the same codes and localized messages. Tests are limited per administrator; past the limit the answer is a 409.
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification TestNewEmailProviderInstanceCommand.'
+              required:
+                - recipient
+              properties:
+                providerCode:
+                  type: integer
+                  format: int32
+                  nullable: true
+                  description: 'The catalogue provider, by its stored number (1 SMTP, 2 Brevo).'
+                name:
+                  type: string
+                  description: 'The name typed for the instance; the test text names it.'
+                fromAddress:
+                  type: string
+                  format: email
+                  nullable: true
+                  description: 'The from address; a test needs it.'
+                replyTo:
+                  type: string
+                  format: email
+                  nullable: true
+                  description: 'The reply-to address; none sends replies to the from address.'
+                fromNames:
+                  type: array
+                  description: 'The from name per language; a test needs one in every supported language.'
+                  items:
+                    type: object
+                settings:
+                  type: object
+                  description: 'The provider''s setting values: one object of field code to value.'
+                credentials:
+                  type: object
+                  description: 'The provider''s credential values: one object of field code to value; used for this one send only.'
+                recipient:
+                  type: string
+                  format: email
+                  description: 'The address to send the test email to.'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfEmailInstanceTestOutcome).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfEmailInstanceTestOutcome'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
   /api/admin/v1/notifications/email-provider-instances/{id}/enable:
     patch:
       tags:
@@ -25096,6 +26054,52 @@ picked in the same step.'
           $ref: '#/components/responses/NotificationServerError'
         '502':
           $ref: '#/components/responses/NotificationUnavailable'
+    delete:
+      tags:
+        - 'Notifications: Email templates'
+      summary: 'Deletes one of the caller''s own templates; a system template or one it inherits is never deleted.'
+      operationId: adminNotificationsEmailTemplatesIdDelete
+      description: |
+        **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+
+        **Upstream:** Core.Notification `DELETE /api/v1/EmailTemplates/DeleteEmailTemplate/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfDeleteResultOfGuid).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/DeleteResultOfGuid'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
   /api/admin/v1/notifications/email-templates/{id}/versions/list:
     post:
       tags:
@@ -25566,6 +26570,122 @@ header and footer it uses for the caller and the samples given (nothing is store
                     properties:
                       responseData:
                         $ref: '#/components/schemas/EmailTemplateCreationResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/email-templates/bulk-switch-off:
+    patch:
+      tags:
+        - 'Notifications: Email templates'
+      summary: 'Switches several templates the caller inherits off for the caller only, answering each template''s outcome.'
+      operationId: adminNotificationsEmailTemplatesBulkSwitchOffPatch
+      description: |
+        **Permission:** `TNT-NTF-EMAIL-TEMPLATES`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/EmailTemplates/BulkSwitchOffInheritedEmailTemplates`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkSwitchOffInheritedEmailTemplatesCommand.'
+              required:
+                - templateIds
+              properties:
+                templateIds:
+                  type: array
+                  description: 'The templates to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfEmailTemplateBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfEmailTemplateBulkResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/email-templates/bulk-delete:
+    patch:
+      tags:
+        - 'Notifications: Email templates'
+      summary: 'Deletes several of the caller''s own templates, answering each template''s outcome.'
+      operationId: adminNotificationsEmailTemplatesBulkDeletePatch
+      description: |
+        **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/EmailTemplates/BulkDeleteEmailTemplates`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkDeleteEmailTemplatesCommand.'
+              required:
+                - templateIds
+              properties:
+                templateIds:
+                  type: array
+                  description: 'The templates to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfEmailTemplateBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfEmailTemplateBulkResult'
         '400':
           $ref: '#/components/responses/NotificationBadRequest'
         '401':
@@ -30548,6 +31668,180 @@ picked in the same step.'
           $ref: '#/components/responses/NotificationServerError'
         '502':
           $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/sms-routing-rules/bulk-enable:
+    patch:
+      tags:
+        - 'Notifications: SMS routing'
+      summary: 'Switches several rules on, each with its outcome; a tenant switches the rules it inherits back on for itself only.'
+      operationId: adminNotificationsSmsRoutingRulesBulkEnablePatch
+      description: |
+        **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkEnableSmsRoutingRules`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkEnableSmsRoutingRulesCommand.'
+              required:
+                - ruleIds
+              properties:
+                ruleIds:
+                  type: array
+                  description: 'The rules to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfSmsRoutingRuleBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfSmsRoutingRuleBulkResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/sms-routing-rules/bulk-disable:
+    patch:
+      tags:
+        - 'Notifications: SMS routing'
+      summary: 'Switches several rules off, each with its outcome; a tenant switches the rules it inherits off for itself only.'
+      operationId: adminNotificationsSmsRoutingRulesBulkDisablePatch
+      description: |
+        **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkDisableSmsRoutingRules`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkDisableSmsRoutingRulesCommand.'
+              required:
+                - ruleIds
+              properties:
+                ruleIds:
+                  type: array
+                  description: 'The rules to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfSmsRoutingRuleBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfSmsRoutingRuleBulkResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/sms-routing-rules/bulk-delete:
+    patch:
+      tags:
+        - 'Notifications: SMS routing'
+      summary: 'Deletes several of the caller''s own rules permanently, each with its outcome.'
+      operationId: adminNotificationsSmsRoutingRulesBulkDeletePatch
+      description: |
+        **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkDeleteSmsRoutingRules`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkDeleteSmsRoutingRulesCommand.'
+              required:
+                - ruleIds
+              properties:
+                ruleIds:
+                  type: array
+                  description: 'The rules to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfSmsRoutingRuleBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfSmsRoutingRuleBulkResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
   /api/admin/v1/notifications/sms-template-placeholders/catalogue:
     get:
       tags:
@@ -30722,6 +32016,52 @@ picked in the same step.'
                     properties:
                       responseData:
                         $ref: '#/components/schemas/SmsTemplateDetailResponse'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+    delete:
+      tags:
+        - 'Notifications: SMS templates'
+      summary: 'Deletes one of the caller''s own templates; a system template or one it inherits is never deleted.'
+      operationId: adminNotificationsSmsTemplatesIdDelete
+      description: |
+        **Permission:** any of `TNT-NTF-SMS-TEMPLATES`, `ADM-NTF-SMS-TEMPLATES`
+
+        **Upstream:** Core.Notification `DELETE /api/v1/SmsTemplates/DeleteSmsTemplate/{id}`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfDeleteResultOfGuid).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/DeleteResultOfGuid'
         '400':
           $ref: '#/components/responses/NotificationBadRequest'
         '401':
@@ -31153,6 +32493,122 @@ picked in the same step.'
                     properties:
                       responseData:
                         $ref: '#/components/schemas/SmsTemplateCreationResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/sms-templates/bulk-switch-off:
+    patch:
+      tags:
+        - 'Notifications: SMS templates'
+      summary: 'Switches several templates the caller inherits off for the caller only, answering each template''s outcome.'
+      operationId: adminNotificationsSmsTemplatesBulkSwitchOffPatch
+      description: |
+        **Permission:** `TNT-NTF-SMS-TEMPLATES`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/SmsTemplates/BulkSwitchOffInheritedSmsTemplates`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkSwitchOffInheritedSmsTemplatesCommand.'
+              required:
+                - templateIds
+              properties:
+                templateIds:
+                  type: array
+                  description: 'The templates to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfSmsTemplateBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfSmsTemplateBulkResult'
+        '400':
+          $ref: '#/components/responses/NotificationBadRequest'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          $ref: '#/components/responses/NotificationForbidden'
+        '404':
+          $ref: '#/components/responses/NotificationNotFound'
+        '409':
+          $ref: '#/components/responses/NotificationConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/NotificationServerError'
+        '502':
+          $ref: '#/components/responses/NotificationUnavailable'
+  /api/admin/v1/notifications/sms-templates/bulk-delete:
+    patch:
+      tags:
+        - 'Notifications: SMS templates'
+      summary: 'Deletes several of the caller''s own templates, answering each template''s outcome.'
+      operationId: adminNotificationsSmsTemplatesBulkDeletePatch
+      description: |
+        **Permission:** any of `TNT-NTF-SMS-TEMPLATES`, `ADM-NTF-SMS-TEMPLATES`
+
+        **Upstream:** Core.Notification `PATCH /api/v1/SmsTemplates/BulkDeleteSmsTemplates`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Core.Notification BulkDeleteSmsTemplatesCommand.'
+              required:
+                - templateIds
+              properties:
+                templateIds:
+                  type: array
+                  description: 'The templates to act on: 1 to 100, distinct, no empty id.'
+                  items:
+                    type: string
+                    format: uuid
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The `BaseResponse` envelope from Core.Notification (BaseResponseOfOperationResultOfSmsTemplateBulkResult).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResultOfSmsTemplateBulkResult'
         '400':
           $ref: '#/components/responses/NotificationBadRequest'
         '401':
@@ -36341,6 +37797,79 @@ components:
             $ref: '#/components/schemas/UserListItemResponse'
           nullable: true
       additionalProperties: false
+    PagedListOfUserSessionResponse:
+      type: object
+      properties:
+        pageIndex:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int32
+        totalPages:
+          type: integer
+          format: int32
+          readOnly: true
+        hasPreviousPage:
+          type: boolean
+          readOnly: true
+        hasNextPage:
+          type: boolean
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSessionResponse'
+          nullable: true
+      additionalProperties: false
+    UserSessionResponse:
+      type: object
+      description: One live session of an account, as an administrator sees it. Nothing replayable and nothing sensitive (no refresh-token hash, family id or credential id).
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: The session's key - what `end-session` takes.
+        clientApplicationId:
+          type: string
+          format: uuid
+        clientApplicationName:
+          type: string
+          nullable: true
+        branchId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The branch the session was established at, if any. Branch scope follows the account's home branch, not this.
+        startedAt:
+          type: string
+          format: date-time
+          description: In the caller's offset.
+        lastRefreshedAt:
+          type: string
+          format: date-time
+          description: The idle clock, in the caller's offset.
+        isImpersonation:
+          type: boolean
+          description: A support (impersonation) session.
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+          description: Plain.
+        phone:
+          type: string
+          nullable: true
+          description: Masked (`+2010•••••01`).
+      additionalProperties: false
     PasskeyClientConfiguration:
       type: object
       properties:
@@ -37350,6 +38879,28 @@ components:
         queryOptions:
           $ref: '#/components/schemas/QueryOptions'
       additionalProperties: false
+    UserSessionListRequest:
+      type: object
+      required:
+        - userId
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: The account whose live sessions are listed.
+        queryOptions:
+          $ref: '#/components/schemas/QueryOptions'
+      additionalProperties: false
+    EndUserSessionRequest:
+      type: object
+      required:
+        - sessionId
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: The session to end - a `sessionId` from the account's session list.
+      additionalProperties: false
     AuditListRequest:
       type: object
       properties:
@@ -38217,6 +39768,22 @@ components:
           type: string
           format: date-time
           description: 'When it was created, at the caller''s offset.'
+      additionalProperties: false
+    OperationResultOfEmailInstanceTestOutcome:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        category:
+          $ref: '#/components/schemas/NotificationFailureCategory'
+        code:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/EmailInstanceTestOutcome'
       additionalProperties: false
     EmailInstanceTestOutcome:
       type: object
@@ -43569,6 +45136,126 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    OperationResultOfEmailTemplateBulkResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        category:
+          $ref: '#/components/schemas/NotificationFailureCategory'
+        code:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/EmailTemplateBulkResult'
+      additionalProperties: false
+    EmailTemplateBulkResult:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmailTemplateBulkRow'
+          nullable: true
+      additionalProperties: false
+    EmailTemplateBulkRow:
+      type: object
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        done:
+          type: boolean
+        code:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+      additionalProperties: false
+    OperationResultOfSmsTemplateBulkResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        category:
+          $ref: '#/components/schemas/NotificationFailureCategory'
+        code:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/SmsTemplateBulkResult'
+      additionalProperties: false
+    SmsTemplateBulkResult:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SmsTemplateBulkRow'
+          nullable: true
+      additionalProperties: false
+    SmsTemplateBulkRow:
+      type: object
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        done:
+          type: boolean
+        code:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+      additionalProperties: false
+    OperationResultOfSmsRoutingRuleBulkResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        category:
+          $ref: '#/components/schemas/NotificationFailureCategory'
+        code:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/SmsRoutingRuleBulkResult'
+      additionalProperties: false
+    SmsRoutingRuleBulkResult:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SmsRoutingRuleBulkRow'
+          nullable: true
+      additionalProperties: false
+    SmsRoutingRuleBulkRow:
+      type: object
+      properties:
+        ruleId:
+          type: string
+          format: uuid
+        done:
+          type: boolean
+        code:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+      additionalProperties: false
     EmailRoutingRuleSwitchRow:
       type: object
       properties:
@@ -44405,7 +46092,7 @@ components:
       additionalProperties: false
     EffectiveProviderForTenant:
       type: object
-      description: One enterprise identity provider as a tenant sees it - name, type, protocol and status, never its settings or credentials.
+      description: One identity provider (enterprise or social) as a tenant sees it - name, type, protocol, status and whether it is live, never its settings or credentials.
       properties:
         code:
           type: string
@@ -44416,16 +46103,19 @@ components:
           description: The display name per locale (`ar`, `en`).
         kind:
           type: string
-          description: '`Federation`.'
+          description: '`Federation` (enterprise) or `Social`. A `Social` row is seeded per Application and read-only for a tenant: it has no per-provider switch, only the coarse Social method toggle that `status` reflects.'
         protocol:
           type: string
           description: '`OIDC` or `Ldap`.'
         level:
           type: string
-          description: '`Application` (inherited from the platform) or `TenantApplication` (the tenant''s own).'
+          description: '`Application` (inherited from the platform) or `TenantApplication` (the tenant''s own). A `Social` row is always `Application`.'
         status:
           type: string
-          description: '`Enabled`, `SwitchedOff` (this tenant hid it) or `Unavailable` (the platform disabled it or its wiring).'
+          description: '`Enabled`, `SwitchedOff` (this tenant hid it; for a `Social` row, the tenant switched Social off) or `Unavailable` (the platform disabled it or its wiring; for a `Social` row, the platform offers Social for none of the provider''s purposes).'
+        live:
+          type: boolean
+          description: '`false` when the provider is not live here: the deterministic dummy standing in for one whose client credentials are not configured in this environment, or one this host cannot start at all (story 8089 BR-03). Same rule as `live` in ClientEffective.'
       additionalProperties: false
     EffectiveApplicationForTenant:
       type: object
@@ -44475,6 +46165,9 @@ components:
           type: boolean
         offersSelfServiceRecovery:
           type: boolean
+        updatesEmailFromProvider:
+          type: boolean
+          description: Whether an email an identity provider vouches for may update the account's email here (story 8093). Seed-only, the answering record's own.
         identityProviders:
           type: array
           items:

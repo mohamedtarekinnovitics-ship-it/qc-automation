@@ -1632,6 +1632,43 @@ export const AdminNotificationsEmailProviderInstancesIdTestPostResponse = zod.st
 /**
  * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
  *
+ * **Upstream:** Core.Notification `POST /api/v1/EmailProviderInstances/TestNewEmailProviderInstance`
+ *
+ * Nothing is saved but the test record; the credentials are used for this one send and never kept or returned. The answer is the same as for a saved instance's test (`POST …/email-provider-instances/{id}/test`): the gateway's answer is the data of a 200, whatever it said — accepted, refused, unreachable or timed out — with the same codes and localized messages. Tests are limited per administrator; past the limit the answer is a 409.
+ * @summary Tests an instance before it is saved, with the settings typed in the creation form, by a real send to an address the caller names.
+ */
+export const AdminNotificationsEmailProviderInstancesTestPostResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "testId": zod.uuid().optional(),
+  "answer": zod.int().optional().describe('The answer by its stored number: 1 accepted, 2 refused, 3 unreachable, 4 timed out.'),
+  "description": zod.string().nullish().describe('The answer in plain terms, in the administrator\'s language.'),
+  "gatewayReason": zod.string().nullish().describe('The gateway\'s reason for a refusal, as it came back; none otherwise.'),
+  "gatewayReference": zod.string().nullish().describe('The gateway\'s reference for an accepted email, when it gave one.')
+}).optional().describe('What a test send came back with: the gateway\'s answer as it came back, returned as data whatever the gateway said.')
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-CONFIG`, `ADM-NTF-EMAIL-CONFIG`
+ *
  * **Upstream:** Core.Notification `PATCH /api/v1/EmailProviderInstances/EnableEmailProviderInstance/{id}`
  * @summary Enables one of the caller's own instances.
  */
@@ -2446,6 +2483,39 @@ export const AdminNotificationsEmailTemplatesIdGetResponse = zod.strictObject({
 /**
  * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
  *
+ * **Upstream:** Core.Notification `DELETE /api/v1/EmailTemplates/DeleteEmailTemplate/{id}`
+ * @summary Deletes one of the caller's own templates; a system template or one it inherits is never deleted.
+ */
+export const AdminNotificationsEmailTemplatesIdDeleteParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const AdminNotificationsEmailTemplatesIdDeleteResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "id": zod.uuid().optional(),
+  "message": zod.string().nullish(),
+  "success": zod.boolean().optional(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+ *
  * **Upstream:** Core.Notification `POST /api/v1/EmailTemplates/GetEmailTemplateVersionHistory/{id}`
  * @summary One page of a template's version history, newest first, filtered and sorted by number, status or date.
  */
@@ -2794,6 +2864,78 @@ export const AdminNotificationsEmailTemplatesIdReplaceSystemPostResponse = zod.s
   "name": zod.string().nullish(),
   "message": zod.string().nullish()
 })).nullish()
+}).optional()
+})
+
+
+/**
+ * **Permission:** `TNT-NTF-EMAIL-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/EmailTemplates/BulkSwitchOffInheritedEmailTemplates`
+ * @summary Switches several templates the caller inherits off for the caller only, answering each template's outcome.
+ */
+export const AdminNotificationsEmailTemplatesBulkSwitchOffPatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "templateId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-EMAIL-TEMPLATES`, `ADM-NTF-EMAIL-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/EmailTemplates/BulkDeleteEmailTemplates`
+ * @summary Deletes several of the caller's own templates, answering each template's outcome.
+ */
+export const AdminNotificationsEmailTemplatesBulkDeletePatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "templateId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
 }).optional()
 })
 
@@ -6546,6 +6688,114 @@ export const AdminNotificationsSmsRoutingSwitchInheritedPatchResponse = zod.stri
 
 
 /**
+ * **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkEnableSmsRoutingRules`
+ * @summary Switches several rules on, each with its outcome; a tenant switches the rules it inherits back on for itself only.
+ */
+export const AdminNotificationsSmsRoutingRulesBulkEnablePatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "ruleId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkDisableSmsRoutingRules`
+ * @summary Switches several rules off, each with its outcome; a tenant switches the rules it inherits off for itself only.
+ */
+export const AdminNotificationsSmsRoutingRulesBulkDisablePatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "ruleId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-SMS-CONFIG`, `ADM-NTF-SMS-CONFIG`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/SmsRouting/BulkDeleteSmsRoutingRules`
+ * @summary Deletes several of the caller's own rules permanently, each with its outcome.
+ */
+export const AdminNotificationsSmsRoutingRulesBulkDeletePatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "ruleId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
+}).optional()
+})
+
+
+/**
  * **Permission:** any of `TNT-NTF-SMS-TEMPLATES`, `ADM-NTF-SMS-TEMPLATES`
  *
  * **Upstream:** Core.Notification `GET /api/v1/SmsTemplatePlaceholders/GetSmsTemplatePlaceholderCatalogue`
@@ -6729,6 +6979,39 @@ export const AdminNotificationsSmsTemplatesIdGetResponse = zod.strictObject({
   "updatedAt": zod.iso.datetime({"offset":true}).nullish()
 })).nullish(),
   "version": zod.string().nullish()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-SMS-TEMPLATES`, `ADM-NTF-SMS-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `DELETE /api/v1/SmsTemplates/DeleteSmsTemplate/{id}`
+ * @summary Deletes one of the caller's own templates; a system template or one it inherits is never deleted.
+ */
+export const AdminNotificationsSmsTemplatesIdDeleteParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const AdminNotificationsSmsTemplatesIdDeleteResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "id": zod.uuid().optional(),
+  "message": zod.string().nullish(),
+  "success": zod.boolean().optional(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish()
 }).optional()
 })
 
@@ -7026,6 +7309,78 @@ export const AdminNotificationsSmsTemplatesIdReplaceSystemPostResponse = zod.str
   "field": zod.string().nullish(),
   "message": zod.string().nullish()
 })).nullish()
+}).optional()
+})
+
+
+/**
+ * **Permission:** `TNT-NTF-SMS-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/SmsTemplates/BulkSwitchOffInheritedSmsTemplates`
+ * @summary Switches several templates the caller inherits off for the caller only, answering each template's outcome.
+ */
+export const AdminNotificationsSmsTemplatesBulkSwitchOffPatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "templateId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
+}).optional()
+})
+
+
+/**
+ * **Permission:** any of `TNT-NTF-SMS-TEMPLATES`, `ADM-NTF-SMS-TEMPLATES`
+ *
+ * **Upstream:** Core.Notification `PATCH /api/v1/SmsTemplates/BulkDeleteSmsTemplates`
+ * @summary Deletes several of the caller's own templates, answering each template's outcome.
+ */
+export const AdminNotificationsSmsTemplatesBulkDeletePatchResponse = zod.strictObject({
+  "responseCode": zod.int().optional().describe('Mirrors the HTTP status code.'),
+  "responseMessage": zod.string().nullish().describe('Localized (Accept-Language) human-readable outcome.'),
+  "validationList": zod.array(zod.strictObject({
+  "fieldName": zod.string().nullish().describe('camelCase request field the failure is about.'),
+  "validationMessage": zod.string().nullish().describe('Localized message to show next to the field.'),
+  "page": zod.string().nullish(),
+  "errorCode": zod.string().nullish().describe('Machine-readable validation code.')
+})).nullish().describe('Field-level failures of a 400 validation answer; null otherwise.'),
+  "internalCode": zod.int().optional().describe('Always 0 today - route on `responseData.code` (the ApiErrorCode name) of a refusal instead.'),
+  "isSuccess": zod.boolean().optional(),
+  "hasValidationErrors": zod.boolean().optional(),
+  "timestamp": zod.iso.datetime({"offset":true}).optional(),
+  "responseData": zod.strictObject({
+  "success": zod.boolean().optional(),
+  "message": zod.string().nullish(),
+  "category": zod.union([zod.literal(0),zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4)]).optional(),
+  "code": zod.string().nullish(),
+  "data": zod.strictObject({
+  "rows": zod.array(zod.strictObject({
+  "templateId": zod.uuid().optional(),
+  "done": zod.boolean().optional(),
+  "code": zod.string().nullish(),
+  "message": zod.string().nullish()
+})).nullish()
+}).optional()
 }).optional()
 })
 
