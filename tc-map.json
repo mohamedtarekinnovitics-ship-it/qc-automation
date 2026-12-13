@@ -52,6 +52,26 @@
     {
       "id": 22374,
       "title": "SMS Template Editor || [API] Validate a tenant replaces an inherited system template with its own copy"
+    },
+    {
+      "id": 14827,
+      "title": "SMS Template Editor || Validate Save as draft does not publish"
+    },
+    {
+      "id": 18561,
+      "title": "SMS Template Editor || Validate saving again updates the same single draft"
+    },
+    {
+      "id": 14828,
+      "title": "SMS Template Editor || Validate Cancel discards changes"
+    },
+    {
+      "id": 14819,
+      "title": "SMS Template Editor || Validate switching languages keeps unsaved work"
+    },
+    {
+      "id": 14818,
+      "title": "SMS Template Editor || Validate the language selector swaps the editor and the preview"
     }
   ]
 }

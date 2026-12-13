@@ -17,11 +17,10 @@ export class SmsTemplateEditorPage {
   readonly languageTabs: LanguageTabs;
 
   constructor(private readonly page: Page) {
-    // Locator-debt (FE data-testid request): neither field carries an aria-label or an
-    // associated <label> — getByRole('textbox'/'textbox', { name: ... }) does not resolve them.
-    // getByPlaceholder is the best locator available today (spa-navigation-notes.md).
-    this.nameInput = page.getByPlaceholder('Enter the template name');
-    this.messageInput = page.getByPlaceholder('Type the SMS message');
+    // Both fields have accessible names on dev since 2026-12-13 (Task 14 probe), which clears the
+    // Task 10 locator debt for them.
+    this.nameInput = page.getByRole('textbox', { name: 'Template Name' });
+    this.messageInput = page.getByRole('textbox', { name: 'Message body' });
 
     // Locator-debt: the Preview card has no role or data-testid at all, just plain <div>s. Scoped
     // by its "Preview" heading text, which is the only stable handle currently available.
@@ -40,14 +39,12 @@ export class SmsTemplateEditorPage {
     this.languageTabs = new LanguageTabs(page.getByRole('radiogroup', { name: 'Language' }));
   }
 
-  // Deep link exists (`/notifications/sms/templates/{id}/versions/{version}/edit`), but the
-  // version number isn't part of this method's signature. `arrange.draftTemplate()` always
-  // creates a brand-new template whose first draft is version 1, so version 1 is assumed here —
-  // correct for this slice's checks, NOT correct for a template already past its first version
-  // (see spa-navigation-notes.md for the limitation and the list-based alternative).
-  async open(id: string, name: string): Promise<this> {
-    void name; // kept for signature parity (Task 10 brief); see the deep-link note above
-    await this.page.goto(`/notifications/sms/templates/${id}/versions/1/edit`);
+  // Deep link: `/notifications/sms/templates/{id}/versions/{version}/edit`. `version` defaults to
+  // 1, the first draft of a template from `arrange.draftTemplate()`. A template past its first
+  // version must pass its draftVersion (or currentVersion when it has no draft) — Task 14.
+  async open(id: string, name: string, version = 1): Promise<this> {
+    void name; // kept for signature parity (Task 10 brief)
+    await this.page.goto(`/notifications/sms/templates/${id}/versions/${version}/edit`);
     return this;
   }
 
