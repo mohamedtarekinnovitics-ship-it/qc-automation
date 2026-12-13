@@ -5,7 +5,7 @@
 // `smsTemplates` client, and asserts only on status/code/validationList per the project's rule
 // against asserting response copy.
 import { test, expect } from '../../support/notification-fixtures';
-import { draftFrom } from '../../support/sms-templates-api';
+import { draftFrom, type PagedSmsTemplates, type SmsTemplatesApi } from '../../support/sms-templates-api';
 import type { SaveSmsTemplateDraftRequest } from '../../support/sms-template-request-schemas';
 import { Language, PlaceholderType } from '../../support/pinned-dev-enums';
 
@@ -16,6 +16,23 @@ function withEnglishText(request: SaveSmsTemplateDraftRequest, text: string): Sa
     ...request,
     texts: request.texts.map((t) => (t.language === Language.English ? { ...t, text } : t)),
   };
+}
+
+type ListedTemplate = NonNullable<PagedSmsTemplates['items']>[number];
+
+// Finds an inherited template the caller can see, reading up to 5 pages of 50 (Task 13).
+async function findInherited(
+  smsTemplates: SmsTemplatesApi,
+  extra: (item: ListedTemplate) => boolean = () => true,
+): Promise<ListedTemplate | null> {
+  for (let pageNumber = 1; pageNumber <= 5; pageNumber++) {
+    const page = await smsTemplates.list({ pageNumber, pageSize: 50 });
+    expect(page).toBeSuccess();
+    const found = (page.data?.items ?? []).find((item) => item.isInherited === true && extra(item));
+    if (found) return found;
+    if (!page.data?.hasNextPage) return null;
+  }
+  return null;
 }
 
 function englishText(texts: { language?: number; text?: string | null }[] | null | undefined): string | null {
@@ -329,6 +346,71 @@ test.describe('SMS Template Editor', () => {
       const publish = await smsTemplates.publish(id, after.data!.version!);
       expect(publish.httpStatus).toBe(400);
       expect(publish.envelope?.validationList ?? []).not.toHaveLength(0);
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate saving an inherited template is refused',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates }) => {
+      const inherited = await findInherited(smsTemplates);
+      test.skip(inherited === null, 'no inherited SMS template on tenant-a');
+      const id = inherited!.id!;
+
+      const before = await smsTemplates.get(id);
+      expect(before).toBeSuccess();
+      const beforeVersion = before.data!.version;
+      const beforeTexts = JSON.stringify(before.data!.versions ?? []);
+
+      const save = await smsTemplates.saveDraft(
+        id,
+        withEnglishText(draftFrom(before.data!), 'qc automation must not land on an inherited template'),
+        beforeVersion!,
+      );
+      // Status and code are not pinned yet: dev had no inherited template on 2026-12-13, so this has
+      // never run. Pin them (Task 12 preamble) on the first run that finds one.
+      expect(save.httpStatus).toBeGreaterThanOrEqual(400);
+      expect(save.failure?.success === false || (save.envelope?.validationList ?? []).length > 0).toBe(true);
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      expect(after.data?.version).toBe(beforeVersion);
+      expect(JSON.stringify(after.data?.versions ?? [])).toBe(beforeTexts);
+    },
+  );
+
+  test(
+    'SMS Template Editor || [API] Validate a tenant replaces an inherited system template with its own copy',
+    // @shared-state: changes which template tenant-a uses, and the copy cannot be deleted.
+    { tag: ['@regression', '@api', '@shared-state'] },
+    async ({ smsTemplates, arrange }) => {
+      const system = await findInherited(smsTemplates, (item) => item.isSystem === true);
+      test.skip(system === null, 'no inherited system SMS template on tenant-a');
+      const systemId = system!.id!;
+
+      const systemDetail = await smsTemplates.get(systemId);
+      expect(systemDetail).toBeSuccess();
+      const mandatory = systemDetail.data?.mandatoryTokens ?? [];
+      const base = draftFrom(systemDetail.data!);
+
+      const replace = await smsTemplates.replaceSystem(systemId, {
+        id: systemId,
+        names: arrange.builder().build().names,
+        tokens: mandatory.map((t) => ({ name: t.name ?? '', type: t.type ?? 0, isRequired: true })),
+        texts: base.texts,
+      });
+      expect(replace).toBeSuccess();
+      const copyId = replace.data?.id;
+      if (!copyId) throw new Error('replaceSystem: no id returned');
+      arrange.track(copyId, system!.key ?? systemId);
+      expect(copyId).not.toBe(systemId);
+
+      const copy = await smsTemplates.get(copyId);
+      expect(copy).toBeSuccess();
+      expect(copy.data?.isInherited).toBe(false);
+      expect(new Set((copy.data?.mandatoryTokens ?? []).map((t) => t.name))).toEqual(
+        new Set(mandatory.map((t) => t.name)),
+      );
     },
   );
 });

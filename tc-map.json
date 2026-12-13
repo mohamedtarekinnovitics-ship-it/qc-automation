@@ -1,5 +1,5 @@
 {
-  "refreshed": "2026-12-09",
+  "refreshed": "2026-12-13",
   "testCases": [
     {
       "id": 22363,
@@ -44,6 +44,14 @@
     {
       "id": 22370,
       "title": "SMS Template Editor || [API] Validate draftLanguagesMissingText lists Arabic when only English text is saved, and publishing is refused"
+    },
+    {
+      "id": 22371,
+      "title": "SMS Template Editor || [API] Validate saving an inherited template is refused"
+    },
+    {
+      "id": 22374,
+      "title": "SMS Template Editor || [API] Validate a tenant replaces an inherited system template with its own copy"
     }
   ]
 }
