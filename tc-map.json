@@ -260,6 +260,38 @@
     {
       "id": 14822,
       "title": "SMS Template Editor || Validate the preview shows a code placeholder as a placeholder, not masked"
+    },
+    {
+      "id": 25171,
+      "title": "SMS Template Catalogue || [API] Validate template details return languages, texts and versions"
+    },
+    {
+      "id": 22172,
+      "title": "SMS Template Catalogue || [API] Validate the template list returns each template's summary fields"
+    },
+    {
+      "id": 25172,
+      "title": "SMS Template Catalogue || [API] Validate the version history returns each version with note, author and dates"
+    },
+    {
+      "id": 25138,
+      "title": "SMS Template Inheritance || [API] Validate a tenant is refused when changing what is shared (403)"
+    },
+    {
+      "id": 22176,
+      "title": "SMS Template Inheritance || [API] Validate SetSmsTemplateInheritable shares and unshares a platform template"
+    },
+    {
+      "id": 18522,
+      "title": "SMS Template Inheritance || [API] Validate inherited templates switch off and on for the calling tenant only"
+    },
+    {
+      "id": 25136,
+      "title": "SMS Template Inheritance || [API] Validate SwitchInheritedSmsTemplate switches an inherited template off and on for the calling tenant only"
+    },
+    {
+      "id": 25137,
+      "title": "SMS Template Inheritance || [API] Validate ReplaceSystemSmsTemplate creates the tenant's own replacement"
     }
   ]
 }

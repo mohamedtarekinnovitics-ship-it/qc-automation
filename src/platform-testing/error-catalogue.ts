@@ -16,4 +16,7 @@ export const errorCatalogue: Record<string, ErrorCatalogueEntry> = {
   SmsTemplateInherited: { httpStatus: 403, category: 3 },
   SmsTemplateVersionNotFound: { httpStatus: 404, category: 2 },
   SmsTemplateVersionAlreadyRetired: { httpStatus: 409, category: 4 },
+  // Observed on dev 2026-12-13 (Phase 2 inheritance probe).
+  SmsTemplateNotFound: { httpStatus: 404, category: 2 },
+  SmsTemplateAlreadySwitchedOff: { httpStatus: 409, category: 4 },
 };
