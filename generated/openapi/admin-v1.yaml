@@ -11417,6 +11417,162 @@ paths:
                 $ref: '#/components/schemas/BaseResponse'
       x-gateway-route: admin-identity-tenants-console-hosts-retire
 
+  /api/admin/v1/identity/tenants/redirect-uris:
+    post:
+      tags:
+        - Tenants & Branches
+      summary: Register a store's customer sign-in address
+      operationId: adminIdentityTenantsRedirectUrisAdd
+      description: |
+        Super administrator only (multi-tenant deployments). Registers one sign-in address of a store on one channel of a
+        platform Application the store inherits (`customer-web`, `customer-mobile`), and adds it to that channel's protocol
+        registration, so `/connect/authorize` accepts it and names the store. `kind` is `1` (callback) or `2` (post-logout).
+        The address is stored in its canonical form (scheme and host lower-cased, default port dropped; path and query as
+        sent); a fragment, a relative address or one over 2000 characters is refused. The scheme depends on the channel's
+        kind (`RuleViolated` otherwise): a web channel takes `https`, or `http` only on `localhost`, `127.0.0.1` or `[::1]`;
+        a mobile channel takes a reverse-domain private-use scheme (it contains a dot, e.g. `com.example.app:/callback`),
+        `https`, or loopback `http`. Console channels are refused: their addresses come with
+        `POST /api/admin/v1/identity/tenants/console-hosts`. Idempotent: an address the store holds changes nothing, and
+        one it retired is brought back. Identity ADR-0058 (amendment 2026-12-13), ADR-0097.
+
+        **Permission:** `ADM-TENANTS:U`
+
+        **Upstream:** Core.Identity `POST /api/Tenant/AddRedirectUri`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantRedirectUriRequest'
+            examples:
+              addCallback:
+                summary: A new store's web callback
+                value:
+                  tenantId: 3
+                  clientId: customer-web
+                  uri: https://qa-identity.dev-innovitics.com/callback
+                  kind: 1
+      responses:
+        '200':
+          description: Registered (or already registered). `id` is the address's key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/CreationResultOfGuid'
+        '400':
+          description: A malformed request or address, a console, unknown or retired channel, an address on one of the
+            store's console hosts or held by the store on another channel (`RuleViolated`), or a single-tenant deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-TENANTS:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF:
+            1` missing) - empty body; or the channel''s Application is not one the store inherits
+            (`TenantApplicationNotInheritable`), or the store is the platform (`TenantPlatformNotAdministrable`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: No such store (`NotFound`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: Another store holds the address (`TenantRedirectUriTaken`), or a concurrent change won
+            (`ConcurrencyConflict`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+      x-gateway-route: admin-identity-tenants-redirect-uris-add
+
+  /api/admin/v1/identity/tenants/redirect-uris/retire:
+    put:
+      tags:
+        - Tenants & Branches
+      summary: Retire a store's customer sign-in address
+      operationId: adminIdentityTenantsRedirectUrisRetire
+      description: |
+        Super administrator only (multi-tenant deployments). The address stops resolving and leaves the channel's protocol
+        registration, unless another store holds it; nothing else moves. Retiring an address that is already retired changes
+        nothing. The scheme rule of the add is not applied, so an older address it would refuse can still be retired.
+        Identity ADR-0058 (amendment 2026-12-13), ADR-0097.
+
+        **Permission:** `ADM-TENANTS:U`
+
+        **Upstream:** Core.Identity `PUT /api/Tenant/RetireRedirectUri`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantRedirectUriRequest'
+            examples:
+              retireCallback:
+                summary: Retire a store's web callback
+                value:
+                  tenantId: 3
+                  clientId: customer-web
+                  uri: https://qa-identity.dev-innovitics.com/callback
+                  kind: 1
+      responses:
+        '200':
+          description: Retired (or already retired).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        $ref: '#/components/schemas/OperationResult'
+        '400':
+          description: A malformed request, a console, unknown or retired channel (`RuleViolated`), or a single-tenant
+            deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-TENANTS:U`, or the CSRF check failed (`Origin` not allowed / `X-CSRF:
+            1` missing) - empty body; or the store is the platform (`TenantPlatformNotAdministrable`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: No such store, or the store holds no such address on that channel (`NotFound`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: A concurrent change won (`ConcurrencyConflict`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+      x-gateway-route: admin-identity-tenants-redirect-uris-retire
+
   /api/admin/v1/identity/tenants/availability:
     put:
       tags:
@@ -13021,9 +13177,11 @@ paths:
       summary: List the Caller's Own Branches
       operationId: adminIdentityBranchesList
       description: |
-        Every branch of the caller's own store, retired ones included (`isEnabled: false`), ordered by `code`. No tenant parameter: the store is always the token's. Needs `TNT-BRANCHES:R`. Not paged.
+        The branches of the caller's own store that the caller's `TNT-BRANCHES:R` grants reach, retired ones included (`isEnabled: false`), ordered by `code`. Held tenant-wide (a store administrator), every branch of the store; held only at some branches (a branch administrator), exactly those branches and never a sibling. No tenant parameter: the store is always the token's. Not paged.
 
-        **Permission:** `TNT-BRANCHES:R`
+        **Permission:** `TNT-BRANCHES:R` (held at the tenant or at a branch)
+
+        **Branch-scoped:** the caller's branch scope bounds what is read or changed.
 
         **Upstream:** Core.Identity `GET /api/Tenant/Branches`
       parameters:
@@ -13062,7 +13220,7 @@ paths:
         '401':
           $ref: '#/components/responses/SessionRequired'
         '403':
-          description: 'Forbidden: the session lacks `TNT-BRANCHES:R`. Empty body.'
+          description: 'Forbidden: the session holds `TNT-BRANCHES:R` nowhere - neither tenant-wide nor at any branch. Empty body. A branch administrator is not refused: they get their own branches.'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -14190,7 +14348,7 @@ paths:
       summary: Set a Tenant's Theme
       operationId: adminIdentityThemesSet
       description: |
-        Sets the tenant's theming, replacing any it already had - a theme is one coherent design, never merged. `content` is a string holding well-formed JSON, at most 65536 characters; the service does not interpret what the theme means. A tenant administrator acts on their own tenant; the super administrator on any. Another tenant the caller's role does not reach is answered 404 and recorded. Every change is audited. Branches have no theming.
+        Sets the tenant's theming, replacing any it already had - a theme is one coherent design, never merged. `content` is a string holding well-formed JSON, at most 65536 characters; the service does not interpret what the theme means. A tenant administrator acts on their own tenant; the super administrator on any, including tenant `0`, the platform default theme that every tenant without its own inherits (changing it restyles all of them). Another tenant the caller's role does not reach is answered 404 and recorded. Every change is audited. Branches have no theming.
 
         **Permission:** `TNT-THEME:U`, `ADM-THEME:U` (any one)
 
@@ -14237,7 +14395,7 @@ paths:
                 timestamp: '2026-12-03T10:39:00Z'
         '400':
           description: |
-            - Validation: `tenantId` `0`, missing or negative; `content` missing ("Theme content is required.").
+            - Validation: `tenantId` missing ("Select the tenant this action applies to.") or negative; `content` missing ("Theme content is required.").
             - `RuleViolated`: `content` is not well-formed JSON ("The theme could not be read. Send well-formed JSON.") or is longer than 65536 characters ("A theme may be at most 65536 characters.").
           content:
             application/json:
@@ -38141,6 +38299,35 @@ components:
         host:
           type: string
           description: The console host name, without scheme, port or path.
+      additionalProperties: false
+    TenantRedirectUriRequest:
+      type: object
+      required:
+        - tenantId
+        - clientId
+        - uri
+        - kind
+      properties:
+        tenantId:
+          type: integer
+          format: int32
+          description: The store. The platform (`0`) inherits no customer channel and is refused.
+        clientId:
+          type: string
+          maxLength: 64
+          pattern: '^[a-z0-9][a-z0-9._-]*$'
+          description: The channel, e.g. `customer-web` or `customer-mobile`. Not a console channel.
+        uri:
+          type: string
+          maxLength: 2000
+          description: 'The absolute address, exactly as the app sends it; no fragment. On add, web: `https` or loopback `http`; mobile: a reverse-domain private-use scheme, `https` or loopback `http`.'
+        kind:
+          type: integer
+          format: int32
+          enum:
+            - 1
+            - 2
+          description: '`1` callback (`redirect_uri`), `2` post-logout (`post_logout_redirect_uri`).'
       additionalProperties: false
     RenameBranchRequest:
       type: object
