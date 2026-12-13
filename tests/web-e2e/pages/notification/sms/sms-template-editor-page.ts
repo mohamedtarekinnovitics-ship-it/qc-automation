@@ -16,6 +16,9 @@ export class SmsTemplateEditorPage {
   readonly messageAlert: Locator;
   readonly formError: Locator;
   readonly languageTabs: LanguageTabs;
+  readonly saveAsDraftButton: Locator;
+  readonly publishButton: Locator;
+  readonly moreActions: Locator;
 
   constructor(private readonly page: Page) {
     // Both fields have accessible names on dev since 2026-12-13 (Task 14 probe), which clears the
@@ -43,6 +46,14 @@ export class SmsTemplateEditorPage {
     this.formError = page.locator('.ant-form-item-explain-error');
 
     this.languageTabs = new LanguageTabs(page.getByRole('radiogroup', { name: 'Language' }));
+    // Rest-of-Phase-1 Task 5 probe (dev 2026-12-13): on an unchanged published version, Save as
+    // draft and Publish are not rendered at all (not disabled); they appear after the first change.
+    // Publish has no confirmation dialog; it shows a success toast and returns to the list.
+    this.saveAsDraftButton = page.getByRole('button', { name: 'Save as draft', exact: true });
+    this.publishButton = page.getByRole('button', { name: 'Publish', exact: true });
+    // The header also has a "More actions" button; the editor's own is inside <main>. Its menu
+    // holds "Retire" (the only item on 2026-12-13).
+    this.moreActions = page.getByRole('main').getByRole('button', { name: 'More actions' });
   }
 
   // Deep link: `/notifications/sms/templates/{id}/versions/{version}/edit`. `version` defaults to
@@ -60,6 +71,12 @@ export class SmsTemplateEditorPage {
 
   async publish(): Promise<void> {
     await this.page.getByRole('button', { name: 'Publish' }).click();
+  }
+
+  async retire(): Promise<ConfirmDialog> {
+    await this.moreActions.click();
+    await this.page.getByRole('menuitem', { name: 'Retire' }).click();
+    return new ConfirmDialog(this.page.getByRole('dialog'));
   }
 
   async cancel(): Promise<ConfirmDialog> {

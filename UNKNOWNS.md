@@ -21,3 +21,6 @@ Automated to the case's intent against the real API, title kept, `case-mismatch`
 - **18834**: step 1 retires version 1 while version 2 is current; on dev, publishing version 2 already retired version 1 (F13). Step 2 (a version "in use") has no contract field.
 - **18528**: "author B" is the same account (one admin per tenant).
 - **22375**: the title says 401; a Bearer request gets an empty 400 (the console uses cookies). No session gets 401; both are checked.
+- **14830**: dev hides Save as draft and Publish on an unchanged published version instead of disabling them.
+- **14832**: the list has no Status toggle; Retire is in the editor's "More actions" menu.
+- **18554**: dev refuses the second tab's publish as a concurrent change, not as "no draft".

@@ -3,7 +3,7 @@
 // their own accessible name (`Edit template: <name>` / `Version history: <name>`), confirmed role
 // locators, no FE ask needed. Navigation returns the destination page object (te-st-09). No
 // `expect` here: assertions live in the test body.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { SmsTemplateEditorPage } from './sms-template-editor-page';
 
 export class SmsTemplatesListPage {
@@ -12,6 +12,18 @@ export class SmsTemplatesListPage {
   async goto(): Promise<this> {
     await this.page.goto('/notifications/sms/templates');
     return this;
+  }
+
+  // Narrows the grid to this template and returns its row. Columns on dev 2026-12-13: Template key,
+  // Template name, Source, Published, Draft, Status, Actions. The list has no Status toggle.
+  async search(name: string): Promise<Locator> {
+    await this.page.getByPlaceholder('Search by template name').fill(name);
+    return this.page.getByRole('row').filter({ hasText: name });
+  }
+
+  // The Status cell of a row returned by search() (6th column).
+  statusCell(row: Locator): Locator {
+    return row.getByRole('cell').nth(5);
   }
 
   async openTemplate(name: string): Promise<SmsTemplateEditorPage> {

@@ -172,6 +172,26 @@
     {
       "id": 22375,
       "title": "SMS Template Editor || [API] Validate a request without a Bearer token is refused with 401"
+    },
+    {
+      "id": 18553,
+      "title": "SMS Template Editor || Validate Publish makes the next version of the template"
+    },
+    {
+      "id": 18555,
+      "title": "SMS Template Editor || Validate publishing twice in a row from the same screen creates exactly one version"
+    },
+    {
+      "id": 18554,
+      "title": "SMS Template Editor || Validate publishing with no draft is refused"
+    },
+    {
+      "id": 14830,
+      "title": "SMS Template Editor || Validate Save and Publish stay inactive on a published template until something changes"
+    },
+    {
+      "id": 14832,
+      "title": "SMS Template Editor || Validate retiring from the Status toggle in the Templates list"
     }
   ]
 }

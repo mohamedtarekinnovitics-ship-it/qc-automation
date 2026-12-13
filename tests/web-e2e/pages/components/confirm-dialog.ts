@@ -20,4 +20,9 @@ export class ConfirmDialog {
   async saveAsDraft(): Promise<void> {
     await this.root.getByRole('button', { name: 'Save as draft' }).click();
   }
+
+  // The editor's Retire confirmation (dev 2026-12-13): buttons "Cancel" and "Retire".
+  async confirmRetire(): Promise<void> {
+    await this.root.getByRole('button', { name: 'Retire', exact: true }).click();
+  }
 }
