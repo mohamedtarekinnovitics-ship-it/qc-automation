@@ -7,6 +7,8 @@ that depends on it. Answer here (or in the ADO case), then remove the TODO.
 |----|--------|-------|----------|-----------------|
 | Q1 | 2026-12-13 | `tests/notification/support/notification-fixtures.ts` (`track`) | May test cleanup **delete** a qc template the test published? Deleting removes its version history; retiring keeps it. | Delete first; retire only if delete is refused. |
 | Q2 | 2026-12-13 | — | Can a placeholder name be anything, or only a catalogue name? **Answered by dev:** any name is accepted (see Bug 3). The 50-character boundary of 24864 is tested. | — |
+| Q3 | 2026-12-13 | `sms-template-model.api.spec.ts` (18448) | 18448 tests a send-time language fallback; no admin API reads a template in a user language. Reword as a send case (NTF-001), or keep fixme? | fixme |
+| Q8 | 2026-12-13 | `sms-templates-api.ts` (`switchInheritedRaw`) | The switch-inherited body is untyped in the contract. Which field switches off/on? | `isSwitchedOff` (guess; test is @shared-state, not run) |
 
 ## Case mismatches to reword in ADO
 

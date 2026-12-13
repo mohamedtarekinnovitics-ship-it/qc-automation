@@ -116,6 +116,42 @@
     {
       "id": 18436,
       "title": "SMS Template Model || [API] Validate the key format and the reserved system. prefix"
+    },
+    {
+      "id": 24860,
+      "title": "SMS Template Model || [API] Validate an SMS template holds one plain-text message per language, with no subject, formatting, header or footer (BR-02)"
+    },
+    {
+      "id": 18694,
+      "title": "SMS Template Model || [API] Validate completeness: a both-language template needs both texts, a one-language template needs one"
+    },
+    {
+      "id": 18447,
+      "title": "SMS Template Model || [API] Validate supported languages and the default language rules"
+    },
+    {
+      "id": 18448,
+      "title": "SMS Template Model || [API] Validate an unsupported user language falls back to the default and is recorded"
+    },
+    {
+      "id": 18449,
+      "title": "SMS Template Model || [API] Validate the preference-exempt flag cannot be set through any edit"
+    },
+    {
+      "id": 18693,
+      "title": "SMS Template Model || [API] Validate the template key cannot be changed after creation (BR-01)"
+    },
+    {
+      "id": 24863,
+      "title": "SMS Template Model || [API] Validate the template's languages cannot be changed after creation (BR-03)"
+    },
+    {
+      "id": 24858,
+      "title": "SMS Template Model || [API] Validate the platform can edit the text of a system template (BR-08)"
+    },
+    {
+      "id": 18450,
+      "title": "SMS Template Model || [API] Validate a system template cannot be disabled or deleted and keeps its required placeholders"
     }
   ]
 }

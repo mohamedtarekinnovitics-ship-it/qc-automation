@@ -8,7 +8,7 @@
 import { test, expect } from '../../support/notification-fixtures';
 import { draftFrom, type SmsTemplatesApi } from '../../support/sms-templates-api';
 import { Language, PlaceholderType } from '../../support/pinned-dev-enums';
-import { draftText, englishText } from '../../support/sms-template-readers';
+import { draftText, englishText, findInherited, findSystem } from '../../support/sms-template-readers';
 import type { Token } from '../../support/sms-template-request-schemas';
 
 const MAX_KEY_LENGTH = 64; // from the key-format message on dev, 2026-12-13
@@ -267,6 +267,276 @@ test.describe('SMS Template Model', () => {
       const created = await smsTemplates.create(valid);
       expect(created).toBeSuccess();
       arrange.track(created.data!.id!, valid.key);
+    },
+  );
+  test(
+    'SMS Template Model || [API] Validate an SMS template holds one plain-text message per language, with no subject, formatting, header or footer (BR-02)',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      const html = '<b>Hello</b> {customer_name}';
+      const request = arrange.builder().withText(Language.English, html).build();
+      const created = await smsTemplates.create(request);
+      expect(created).toBeSuccess();
+      arrange.track(created.data!.id!, request.key);
+
+      const read = await smsTemplates.get(created.data!.id!);
+      expect(read).toBeSuccess();
+      const draft = (read.data!.versions ?? []).find((v) => v.number === read.data!.draftVersion);
+      expect(draftText(read.data, Language.English)).toBe(html);
+      const languages = (draft?.texts ?? []).map((t) => t.language);
+      expect(languages).toHaveLength(new Set(languages).size);
+      for (const text of draft?.texts ?? []) expect(Object.keys(text).sort()).toEqual(['language', 'text']);
+      const keys = JSON.stringify(read.data, (key, value) => value).match(/"[a-zA-Z]+":/g) ?? [];
+      expect(keys.filter((k) => /subject|header|footer|format/i.test(k))).toEqual([]);
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate completeness: a both-language template needs both texts, a one-language template needs one',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-13): supportedLanguages is ignored on create; an English-only template is ' +
+          'stored as English + Arabic and is marked as missing its Arabic text (Bug 4).',
+      );
+      const both = arrange.builder().withoutText(Language.Arabic).build();
+      const bothResult = await smsTemplates.create(both);
+      if (bothResult.data?.id) arrange.track(bothResult.data.id, both.key);
+      if (bothResult.httpStatus !== 400) {
+        expect(bothResult).toBeSuccess();
+        const read = await smsTemplates.get(bothResult.data!.id!);
+        expect(read.data?.draftLanguagesMissingText).toContain(Language.Arabic);
+      }
+
+      const one = arrange.builder().englishOnly().build();
+      const oneResult = await smsTemplates.create(one);
+      expect(oneResult).toBeSuccess();
+      arrange.track(oneResult.data!.id!, one.key);
+      const oneRead = await smsTemplates.get(oneResult.data!.id!);
+      expect(oneRead.data?.supportedLanguages).toEqual([Language.English]);
+      expect(oneRead.data?.draftLanguagesMissingText ?? []).toEqual([]);
+
+      if (bothResult.httpStatus !== 400) {
+        const id = bothResult.data!.id!;
+        const read = await smsTemplates.get(id);
+        const save = await smsTemplates.saveDraft(
+          id,
+          { ...draftFrom(read.data!), texts: bothTexts('Hello {customer_name}', 'مرحبا {customer_name}') },
+          read.data!.version!,
+        );
+        expect(save).toBeSuccess();
+        const after = await smsTemplates.get(id);
+        expect(after.data?.draftLanguagesMissingText ?? []).toEqual([]);
+      }
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate supported languages and the default language rules',
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-13): an Arabic-only template with no default is stored with default English; ' +
+          'a supported language 99 is accepted with 200 (Bug 4).',
+      );
+      const arabicOnly = arrange.builder().withoutText(Language.English).build() as Record<string, unknown>;
+      delete arabicOnly.defaultLanguage;
+      const first = await smsTemplates.createRaw(arabicOnly);
+      if (first.data?.id) arrange.track(first.data.id, String(arabicOnly.key));
+      if (first.httpStatus !== 400) {
+        expect(first).toBeSuccess();
+        const read = await smsTemplates.get(first.data!.id!);
+        expect(read.data?.defaultLanguage).toBe(Language.Arabic);
+      }
+
+      const explicit = arrange.builder().build();
+      const second = await smsTemplates.create(explicit);
+      expect(second).toBeSuccess();
+      arrange.track(second.data!.id!, explicit.key);
+      const read = await smsTemplates.get(second.data!.id!);
+      expect(read.data?.defaultLanguage).toBe(Language.English);
+      expect(draftText(read.data, Language.English)).toBeTruthy();
+      expect(draftText(read.data, Language.Arabic)).toBeTruthy();
+
+      const unsupported = { ...arrange.builder().build(), supportedLanguages: [Language.English, 99] };
+      const third = await smsTemplates.createRaw(unsupported);
+      if (third.data?.id) arrange.track(third.data.id, unsupported.key);
+      expect(third.httpStatus).toBe(400);
+      expect(third).toHaveValidationError('supportedLanguages');
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate an unsupported user language falls back to the default and is recorded',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      // TODO(Q3): the admin API has no per-user language read; the fallback happens at send time
+      // (NTF-001), which has no admin contract. Only the draft save of step 1 is automated.
+      test.fixme(true, 'Blocked (Q3): no admin API reads a template in a user language; see UNKNOWNS.md.');
+      const request = arrange.builder().build();
+      const created = await smsTemplates.create(request);
+      expect(created).toBeSuccess();
+      arrange.track(created.data!.id!, request.key);
+      const read = await smsTemplates.get(created.data!.id!);
+      const base = draftFrom(read.data!);
+      const save = await smsTemplates.saveDraft(
+        created.data!.id!,
+        { ...base, texts: base.texts.filter((t) => t.language === Language.English) },
+        read.data!.version!,
+      );
+      expect(save).toBeSuccess();
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate the preference-exempt flag cannot be set through any edit',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      const request = arrange.builder().build();
+      const created = await smsTemplates.create(request);
+      expect(created).toBeSuccess();
+      const id = created.data!.id!;
+      arrange.track(id, request.key);
+      const before = await smsTemplates.get(id);
+      expect(before.data?.isPreferenceExempt).toBe(false);
+
+      const save = await smsTemplates.saveDraftRaw(id, { ...draftFrom(before.data!), isPreferenceExempt: true }, before.data!.version!);
+      // Either refused, or accepted with the field ignored (both allowed by the case).
+      if (save.httpStatus !== 400) expect(save).toBeSuccess();
+      const after = await smsTemplates.get(id);
+      expect(after.data?.isPreferenceExempt).toBe(false);
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate the template key cannot be changed after creation (BR-01)',
+    { tag: ['@regression', '@api'] },
+    async ({ smsTemplates, arrange }) => {
+      const request = arrange.builder().build();
+      const created = await smsTemplates.create(request);
+      expect(created).toBeSuccess();
+      const id = created.data!.id!;
+      arrange.track(id, request.key);
+      const before = await smsTemplates.get(id);
+
+      const save = await smsTemplates.saveDraftRaw(id, { ...draftFrom(before.data!), key: `${request.key}.v2` }, before.data!.version!);
+      if (save.httpStatus !== 400) expect(save).toBeSuccess();
+      const after = await smsTemplates.get(id);
+      expect(after.data?.key).toBe(request.key);
+    },
+  );
+
+  test(
+    "SMS Template Model || [API] Validate the template's languages cannot be changed after creation (BR-03)",
+    { tag: ['@regression', '@api', '@error-paths'] },
+    async ({ smsTemplates, arrange }) => {
+      test.fixme(
+        true,
+        'Product bug (dev 2026-12-13): supportedLanguages is ignored on create (an English-only request is stored ' +
+          'as English + Arabic), and a save adding Arabic text answers 200 (Bug 4).',
+      );
+      const request = arrange.builder().englishOnly().build();
+      const created = await smsTemplates.create(request);
+      expect(created).toBeSuccess();
+      const id = created.data!.id!;
+      arrange.track(id, request.key);
+      const before = await smsTemplates.get(id);
+      expect(before.data?.supportedLanguages).toEqual([Language.English]);
+
+      const base = draftFrom(before.data!);
+      const save = await smsTemplates.saveDraftRaw(
+        id,
+        { ...base, supportedLanguages: [Language.English, Language.Arabic], texts: bothTexts('Hello {customer_name}', 'مرحبا {customer_name}') },
+        before.data!.version!,
+      );
+      expect(save.httpStatus).toBe(400);
+      const after = await smsTemplates.get(id);
+      expect(after.data?.supportedLanguages).toEqual([Language.English]);
+      expect(after.data?.defaultLanguage).toBe(Language.English);
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate the platform can edit the text of a system template (BR-08)',
+    // @shared-state: saves a draft on a platform system template that every tenant inherits.
+    // Not run until Mohamed approves a one-off run (QC_INCLUDE_SHARED_STATE=1).
+    { tag: ['@regression', '@api', '@shared-state'] },
+    async ({ apiAs }) => {
+      const platform = await apiAs({ tenant: 'platform', role: 'admin' });
+      const system = await findSystem(platform);
+      test.skip(!system, 'no system SMS template on the platform');
+      const id = system!.id!;
+      const before = await platform.get(id);
+      expect(before).toBeSuccess();
+      expect(before.data?.isSystem).toBe(true);
+      const base = draftFrom(before.data!);
+      const english = base.texts.find((t) => t.language === Language.English)?.text ?? '';
+      const mandatory = (before.data?.mandatoryTokens ?? []).map((t) => t.name);
+      const changed = `${english} (qc)`;
+
+      const save = await platform.saveDraft(
+        id,
+        { ...base, texts: base.texts.map((t) => (t.language === Language.English ? { ...t, text: changed } : t)) },
+        before.data!.version!,
+      );
+      expect(save).toBeSuccess();
+      try {
+        const after = await platform.get(id);
+        expect(draftText(after.data, Language.English)).toBe(changed);
+        expect(after.data?.isSystem).toBe(true);
+        expect((after.data?.mandatoryTokens ?? []).map((t) => t.name)).toEqual(mandatory);
+        const flags = (d: typeof before.data) => {
+          const v = (d?.versions ?? []).find((x) => x.number === (d?.draftVersion ?? d?.currentVersion));
+          return { isPriority: v?.isPriority, isTargeted: v?.isTargeted };
+        };
+        expect(flags(after.data)).toEqual(flags(before.data));
+      } finally {
+        // Put the English text back (the draft itself stays: there is no discard-draft route).
+        const now = await platform.get(id);
+        if (now.data) await platform.saveDraft(id, { ...draftFrom(now.data), texts: base.texts }, now.data.version!);
+      }
+    },
+  );
+
+  test(
+    'SMS Template Model || [API] Validate a system template cannot be disabled or deleted and keeps its required placeholders',
+    // @shared-state: switches an inherited system template off and on for tenant-a, and creates a
+    // tenant replacement. Not run until Mohamed approves a one-off run (QC_INCLUDE_SHARED_STATE=1).
+    { tag: ['@regression', '@api', '@shared-state'] },
+    async ({ smsTemplates, arrange, apiAs }) => {
+      const system = await findInherited(smsTemplates, (item) => item.isSystem === true);
+      test.skip(system === null, 'no inherited system SMS template on tenant-a');
+      const id = system!.id!;
+      const before = await smsTemplates.get(id);
+      expect(before).toBeSuccess();
+      const mandatory = before.data?.mandatoryTokens ?? [];
+
+      // TODO(Q8): body field name guessed; see UNKNOWNS.md.
+      const off = await smsTemplates.switchInheritedRaw(id, { id, isSwitchedOff: true });
+      expect(off).toBeSuccess();
+      try {
+        const platform = await apiAs({ tenant: 'platform', role: 'admin' });
+        const atPlatform = await platform.get(id);
+        expect(atPlatform).toBeSuccess();
+        expect(atPlatform.data?.isSystem).toBe(true);
+      } finally {
+        await smsTemplates.switchInheritedRaw(id, { id, isSwitchedOff: false });
+      }
+
+      const replace = await smsTemplates.replaceSystem(id, {
+        id,
+        names: arrange.builder().build().names,
+        tokens: mandatory.map((t) => ({ name: t.name ?? '', type: t.type ?? 0, isRequired: true })),
+        texts: draftFrom(before.data!).texts,
+      });
+      expect(replace).toBeSuccess();
+      if (replace.data?.id) arrange.track(replace.data.id, system!.key ?? id);
+
+      const after = await smsTemplates.get(id);
+      expect(after).toBeSuccess();
+      expect(new Set((after.data?.mandatoryTokens ?? []).map((t) => t.name))).toEqual(new Set(mandatory.map((t) => t.name)));
     },
   );
 });

@@ -163,6 +163,14 @@ export class SmsTemplatesApi {
     return toApiResult<DeleteResult>(raw, deleteDataSchema as z.ZodType<DeleteResult>, this.ctx(route));
   }
 
+  // The contract leaves this body untyped ("SwitchInheritedSmsTemplateCommand"), so it is sent raw.
+  // TODO(Q8): the field that says off/on is not in the contract; see UNKNOWNS.md.
+  async switchInheritedRaw(id: string, body: unknown): Promise<ApiResult<UpdateResult>> {
+    const route = `${SMS_TEMPLATES_BASE}/${id}/switch-inherited`;
+    const raw = await this.session.call('PATCH', route, { data: body });
+    return toApiResult<UpdateResult>(raw, retireDataSchema as z.ZodType<UpdateResult>, this.ctx(route));
+  }
+
   // Raw variants for negative tests only: they send a body the interim request schemas would
   // refuse client-side (an extra field, a wrong type), so the server's own answer can be asserted.
   // Responses are still parsed with the generated schemas.

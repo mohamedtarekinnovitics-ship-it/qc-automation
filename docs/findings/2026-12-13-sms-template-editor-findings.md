@@ -124,6 +124,19 @@ refused (`400`, `Tokens`, `PredicateValidator`).
 
 ---
 
+## Bug 4: supported and default languages are ignored on create (TC 18694, 18447, 24863)
+
+**Severity:** Major. **Tests:** `sms-template-model.api.spec.ts`, marked `test.fixme`.
+
+**Actual (dev 2026-12-13):** every template is stored with `supportedLanguages [1,2]` and
+`defaultLanguage 1`, whatever the request sends:
+- English only (`[1]`) is stored as `[1,2]` and marked missing its Arabic text.
+- Arabic only with default Arabic (`2`) is stored with default English, missing its English text.
+- `supportedLanguages [1, 99]` answers `200`.
+- A save adding Arabic to an English-only template answers `200` (BR-03 expects `400`).
+
+---
+
 ## Pinned codes (2026-12-13, SMS Template Model)
 
 - Duplicate key at the same level: `409` `SmsTemplateKeyTaken`. The same key from the platform: `200`.
@@ -141,3 +154,6 @@ refused (`400`, `Tokens`, `PredicateValidator`).
   back.
 - **2026-12-13:** the admin-v1 spec added `DELETE` and bulk-delete routes for SMS templates.
   The automation still cleans up by retiring; it can switch to delete in a follow-up.
+
+- Save on an inherited template: `403` `SmsTemplateInherited` (category 3). Dev gives no If-Match
+  token for it (`version: null`); without the header the save is refused `400` for `If-Match`.
