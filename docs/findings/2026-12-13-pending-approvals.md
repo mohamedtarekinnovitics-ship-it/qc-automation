@@ -38,3 +38,24 @@ Mohamed asked to collect everything that needs his OK in this one file.
 
 Asked again on 2026-12-14 before Mohamed went to sleep; until answered, every item is treated as
 "no" (Mohamed: "only working on script only").
+
+## Answers (Mohamed, 2026-12-14)
+
+- **Push (2): ok.** Still blocked: the repo has no remote, and `git push` is denied in this
+  machine's Claude settings. Needed: the remote URL, and Mohamed runs the push himself (or lifts
+  the deny rule).
+- **Bugs (7): write them in an md file to review first.** Done:
+  `docs/findings/2026-12-14-ado-bug-drafts.md` (4 drafts). Nothing posted.
+- **Leftovers (4, 5): delete.**
+  - Draft v2 on `system.password-reset`: cannot be deleted. The API has no "discard draft" call,
+    and a system template is never deleted. Left as it is.
+  - Tenant-a's replacement of `system.registration-code`: first switched tenant-a's inherited
+    system template back on (it was off), so tenant-a always has one; then the delete was
+    **refused with 409**. The replacement stays. Tenant-a's own template is still used first, so
+    what tenant-a sends did not change.
+- **Replace question (1): answered by the delete above.** A tenant's replacement of a system
+  template cannot be deleted (409). So the replace tests (22374, 18563, 25137, 18450, 19055,
+  19052, 18475, 25135) would each leave a permanent replacement on dev. They stay out of the
+  default run. New question for dev: how is a tenant's replacement removed, or reverted to the
+  system template?
+- **Arabic name search (8): yes, it should match both names.** Written as Draft 4.
