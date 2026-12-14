@@ -20,10 +20,15 @@ export class PlaceholderPicker {
   }
 
   // Every option name across all tabs, in tab order.
+  // Waits for the tabs, and for each tab's first option, before reading: a one-shot all() on a
+  // dialog still rendering returned no tabs at all under load (dev 2026-12-14, TC 22145).
+  // first() is only a readiness wait here, not the thing being checked.
   async allOptionNames(): Promise<string[]> {
     const names: string[] = [];
+    await this.tabs.first().waitFor({ state: 'visible' });
     for (const tab of await this.tabs.all()) {
       await tab.click();
+      await this.options().first().waitFor({ state: 'visible' });
       for (const label of await this.root.getByRole('button').allInnerTexts()) {
         const name = label.trim();
         if (name && !NOT_OPTIONS.has(name) && !names.includes(name)) names.push(name);
