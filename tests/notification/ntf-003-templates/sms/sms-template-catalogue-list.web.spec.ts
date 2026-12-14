@@ -33,7 +33,7 @@ import { AppLanguageSwitch } from '../../../web-e2e/pages/components/app-languag
 import { arrangeSharedTemplate } from '../../support/shared-template';
 import { draftFrom } from '../../support/sms-templates-api';
 import { Language } from '../../support/pinned-dev-enums';
-import { englishName, findInherited } from '../../support/sms-template-readers';
+import { englishName, findInherited, findSystem } from '../../support/sms-template-readers';
 
 // Row 0 is the header row; data rows start at 1. Matches the confirmed cell order (dev 2026-12-13
 // probe) `SmsTemplatesListPage.statusCell`/`sourceCell`/`publishedCell`/`draftCell` already use.
@@ -67,19 +67,20 @@ test.describe('SMS Template Catalogue', () => {
       await expect(list.sourceCell(ownRow)).toHaveText('Own');
       await expect(list.statusCell(ownRow)).toHaveText('Draft');
 
-      // Shared/system/inherited row: a real inherited system template, read-only (never edited).
-      // TODO(Q10-A1): no own-level control in this slice flips a template's `isEnabled`, so the
-      // "disabled" badge this step also asks for could not be produced or observed here; only
-      // the inherited/system/shared/preference-exempt badges are checked.
-      const system = await findInherited(smsTemplates, (item) => item.isSystem === true);
-      test.skip(!system, 'no inherited system SMS template on the platform account');
+      // Shared/system row: a real system template, read-only (never edited). This list is the
+      // platform's, which owns its system templates, so the row reads "Own, System, Shared,
+      // Preference-exempt" (dev 2026-12-14); the "Inherited" label is a tenant's view, checked in
+      // 25162. TODO(Q10-A1): no own-level control in this slice flips a template's `isEnabled`, so
+      // the "disabled" badge this step also asks for could not be produced or observed here.
+      const system = await findSystem(smsTemplates);
+      test.skip(!system, 'no system SMS template on the platform');
       const list2 = new SmsTemplatesListPage(page);
       await list2.goto();
       await list2.searchByKey(system!.key!);
-      const sharedRow = page.getByRole('row').filter({ hasText: system!.name ?? '' });
+      const sharedRow = page.getByRole('row').filter({ hasText: system!.key! });
       await expect(sharedRow).toBeVisible({ timeout: 20000 });
       const sourceText = await list2.sourceCell(sharedRow).innerText();
-      for (const label of ['Inherited', 'System', 'Shared', 'Preference-exempt']) {
+      for (const label of ['Own', 'System', 'Shared', 'Preference-exempt']) {
         expect(sourceText).toContain(label);
       }
       // BR-01's "has a published version services can use" is the Published column itself.
