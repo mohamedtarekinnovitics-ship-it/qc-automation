@@ -181,6 +181,30 @@ save from this form would create a new template instead of editing the one opene
   `responseMessage` text, so any exception or internal detail the server puts there reaches the user.
 - **Test:** fixme until fixed.
 
+## Bug 9: the catalogue list opened offline shows no error and no Retry (TC 25166)
+
+- **Found:** 2026-12-13/14 (Phase 2, catalogue network cases).
+- **Steps:** open SMS Instances; go offline; open the Templates tab.
+- **Expected (case 25166):** an error with a Retry button.
+- **Actual:** an empty loading skeleton, with no message and no Retry. After reconnecting, the list
+  loads by itself a few seconds later (no click needed).
+- **Test:** fixme until fixed. The recovery part is covered by 25167 (the search is kept offline and
+  the list reloads after reconnecting).
+- **Not filed in ADO yet** (waiting for Mohamed's OK).
+
+## Bug 25067 still reproduces: the version history shows no author (TC 25158, 25170)
+
+- **Checked:** 2026-12-14. A version card reads "V.3 | Current · Published | qc automation v3 |
+  Dec 14, 2026": label, status, change note and date, but no author.
+- **Note:** the Close button from bug 25316 is there now.
+- **Test:** 25158 and 25170 are fixme; their working steps run as `[local]` tests.
+
+## Note: in Arabic the list's name search looks at the Arabic name (TC 25165)
+
+- **Seen:** 2026-12-14. A list searched by an English name finds nothing after the app switches to
+  Arabic (the grid searches again). Search by key works in both languages. Not a bug on its own; ask
+  whether the name search should match both names.
+
 ## Note: server error and expired session on save (2026-12-13, TC 14916, 14918)
 
 - A `500` on save shows "Something went wrong on our end" with no internal detail; the text is kept.

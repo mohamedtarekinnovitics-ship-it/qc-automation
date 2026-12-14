@@ -1,0 +1,8 @@
+[
+  { "id": 25166, "title": "SMS Template Catalogue || Validate the list shows an error with Retry when it can't load offline, and recovers" },
+  { "id": 25167, "title": "SMS Template Catalogue || Validate search, filter and paging keep the query and filters when offline" },
+  { "id": 25168, "title": "SMS Template Catalogue || Validate a server error when loading the list or the version history" },
+  { "id": 25169, "title": "SMS Template Catalogue || Validate a session that expires while browsing asks you to sign in" },
+  { "id": 25158, "title": "SMS Template Catalogue || Validate the version history shows each version's change note, author and date (S3, BR-04)" },
+  { "id": 25170, "title": "UI || SMS Template Catalogue || Version history (Web)" }
+]
