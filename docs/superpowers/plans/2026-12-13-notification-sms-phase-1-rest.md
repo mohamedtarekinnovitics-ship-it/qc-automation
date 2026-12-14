@@ -206,17 +206,27 @@ Every test restores the network in `finally` (`page.unroute('**')`, `context.set
 
 **Files:** `sms-template-editor-blocked.web.spec.ts`, `tc-map.json`, `UNKNOWNS.md`, findings, this plan
 
-- [ ] **Step 1: Write the blocked tests**, each with a real body where data could appear, else a `test.fixme` with the reason and a `TODO(Qn)`:
+- [x] **Step 1: Write the blocked tests**, each with a real body where data could appear, else a `test.fixme` with the reason and a `TODO(Qn)`:
   - **18563** `SMS Template Editor || Validate a tenant replaces an inherited system template with its own copy` (`@shared-state`, tenant persona, skip when no inherited system template).
   - **14831** `SMS Template Editor || Validate editing an inherited template is refused` (tenant persona, skip when no inherited template).
   - **14920** `SMS Template Editor || Validate Auto Translate, the preview and the placeholder picker fail gracefully when unavailable`: fixme, Auto Translate not built (Q5).
   - **14824** `SMS Template Editor || Validate the emoji picker`: fixme, the case is Unresolved (no emoji picker in Figma) (Q6).
   - **14822** `SMS Template Editor || Validate the preview shows a code placeholder as a placeholder, not masked`: fixme, Unresolved G6 and no `otp_code` in the catalogue (Q7).
-- [ ] **Step 2: Full run:** `npm run typecheck && npm run test:unit && npx playwright test --project=notification-api --project=web-e2e-chromium && npm run meta`. Expected: green; every skip/fixme has its reason.
-- [ ] **Step 3: Traceability:** `tc-map.json` holds the 22 earlier ids plus the 49 of this plan (71), no duplicates, `refreshed` updated.
-- [ ] **Step 4: Leak check** as in the Phase 1 plan's Task 16 Step 3.
-- [ ] **Step 5: Update** the findings file (pinned codes, new bugs, case mismatches) and add a "Results" section to this plan.
-- [ ] **Step 6: Commit** `chore(sms): Phase 1 complete; findings and tc-map refreshed`.
+- [x] **Step 2: Full run:** `npm run typecheck && npm run test:unit && npx playwright test --project=notification-api --project=web-e2e-chromium && npm run meta`. Expected: green; every skip/fixme has its reason.
+- [x] **Step 3: Traceability:** `tc-map.json` holds the 22 earlier ids plus the 49 of this plan (71), no duplicates, `refreshed` updated.
+- [x] **Step 4: Leak check** as in the Phase 1 plan's Task 16 Step 3.
+- [x] **Step 5: Update** the findings file (pinned codes, new bugs, case mismatches) and add a "Results" section to this plan.
+- [x] **Step 6: Commit** `chore(sms): Phase 1 complete; findings and tc-map refreshed`.
+
+## Results (2026-12-14)
+
+- **71 of 71 Phase 1 cases are automated** and in `tc-map.json`: 49 pass, 15 fixme (product bugs or
+  blocked), 7 `@shared-state` (run on request only).
+- Fixme cases with working steps have `[local]` splits: 14915, 14916, 18694, 18447.
+- Bugs found: 1 to 8 (see `docs/findings/2026-12-13-sms-template-editor-findings.md`).
+- Checks: typecheck clean, unit 24 pass, `npm run meta` passes, leak check clean.
+- Full coverage, with Phase 2: `docs/findings/2026-12-14-sms-coverage.md`.
+- Open asks: `docs/findings/2026-12-13-pending-approvals.md`.
 
 ## Open questions (seed for UNKNOWNS.md)
 
