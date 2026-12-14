@@ -148,6 +148,8 @@ test.describe('SMS Template Editor', () => {
     '[local] 14915: after an offline save, reconnecting and saving saves the draft exactly once',
     { tag: ['@regression', '@web', '@error-paths'] },
     async ({ page, context, arrange, smsTemplates }) => {
+      // Going offline and back plus two saves can pass 30s on a loaded dev (timed out 2026-12-14).
+      test.slow();
       const draft = await arrange.draftTemplate();
       const before = draftText(draft, Language.English);
       const editor = new SmsTemplateEditorPage(page);
