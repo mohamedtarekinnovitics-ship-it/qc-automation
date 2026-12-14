@@ -70,6 +70,8 @@ tags:
     description: 'Invite a person into your own tenant or branch with the roles you hold; list, retry delivery, revoke (IAM-003-02, ADR-0079)'
   - name: Customer Administration
     description: 'Customer accounts: list, read, update, delete, restore, unlock, end sessions, list sessions and end one, masked summaries (customers register themselves, so there is no create)'
+  - name: Platform Users
+    description: 'The super administrator finds, unlocks and resets one account in a named tenant (one-off, recorded in that tenant)'
   - name: Tenants & Branches
     description: Tenants visible to the caller and the tenant's branches
   - name: Permissions
@@ -11573,6 +11575,238 @@ paths:
                 $ref: '#/components/schemas/BaseResponse'
       x-gateway-route: admin-identity-tenants-redirect-uris-retire
 
+  /api/admin/v1/identity/platform-users/find:
+    post:
+      tags:
+        - Platform Users
+      summary: Find an account in a named tenant by exact email or phone
+      operationId: adminIdentityPlatformUsersFind
+      description: |
+        The super administrator only. The session must hold the code below, and Identity then requires the super
+        administrator role, read from the holding. Anyone else (a tenant caller, a platform operator holding the code
+        without the role), naming tenant `0`, naming a tenant that does not exist or a negative id gets the same `404` as
+        a missing account, and the attempt is recorded (`admin.user.refused`, marked cross-tenant). One-off: the act is
+        limited to the named tenant and gives no standing access to it. Identity ADR-0098.
+
+        An exact match only (email case-insensitive, phone normalised), never a partial search or a browse. Deleted
+        accounts are not returned. Each result carries only `id`, `fullName`, `userTypeId`, `homeBranchId`, `isActive`
+        and `isLocked`. No match is the same `404` as a refusal. Every find is recorded in the named tenant
+        (`admin.user.cross-tenant-find`) without the email or phone searched for.
+
+        **Permission:** `ADM-USERS:R`
+
+        **Upstream:** Core.Identity `POST /api/PlatformUser/Find`
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformUserFindRequest'
+            examples:
+              byEmail:
+                summary: Find by email in tenant 1
+                value:
+                  tenantId: 1
+                  identifierType: email
+                  value: someone@example.com
+      responses:
+        '200':
+          description: The matching live accounts in that tenant.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PlatformUserResult'
+        '400':
+          description: A malformed request (no tenant, an identifier type other than `email` or `phone`, or a value that
+            is not one) - a validation answer, not recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-USERS:R`, or the CSRF check failed (`Origin` not allowed / `X-CSRF:
+            1` missing) - empty body.'
+        '404':
+          description: No match, or any refusal - the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+      x-gateway-route: admin-identity-platform-users-find
+
+  /api/admin/v1/identity/platform-users/{tenantId}/{id}/unlock:
+    post:
+      tags:
+        - Platform Users
+      summary: Unlock an account in a named tenant
+      operationId: adminIdentityPlatformUsersUnlock
+      description: |
+        The super administrator only. The session must hold the code below, and Identity then requires the super
+        administrator role, read from the holding. Anyone else (a tenant caller, a platform operator holding the code
+        without the role), naming tenant `0`, naming a tenant that does not exist or a negative id gets the same `404` as
+        a missing account, and the attempt is recorded (`admin.user.refused`, marked cross-tenant). One-off: the act is
+        limited to the named tenant and gives no standing access to it. Identity ADR-0098.
+
+        The same rules as a tenant administrator's unlock, judged in the named tenant. The account is not notified.
+        Recorded in that tenant (`admin.user.unlocked`), with the super administrator as actor, marked cross-tenant. Where
+        the deployment lists `unlock-user` for dual control, the act waits for a second super administrator
+        (`heldForApproval`); nothing changes until then.
+
+        **Permission:** `ADM-USERS:U`
+
+        **Upstream:** Core.Identity `POST /api/PlatformUser/Unlock/{tenantId}/{id}`
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      responses:
+        '200':
+          description: Unlocked, or held for dual control.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        oneOf:
+                          - $ref: '#/components/schemas/OperationResult'
+                          - $ref: '#/components/schemas/DualControlHeldResult'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-USERS:U`, or the CSRF check failed - empty body.'
+        '404':
+          description: No such account in the named tenant, or any refusal - the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: The account is not locked (`UserNotLocked`), is deleted (`UserDeleted`), or a concurrent change won
+            (`ConcurrencyConflict`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+      x-gateway-route: admin-identity-platform-users-unlock
+
+  /api/admin/v1/identity/platform-users/{tenantId}/{id}/reset-credential:
+    post:
+      tags:
+        - Platform Users
+      summary: Reset an account's password in a named tenant
+      operationId: adminIdentityPlatformUsersResetCredential
+      description: |
+        The super administrator only. The session must hold the code below, and Identity then requires the super
+        administrator role, read from the holding. Anyone else (a tenant caller, a platform operator holding the code
+        without the role), naming tenant `0`, naming a tenant that does not exist or a negative id gets the same `404` as
+        a missing account, and the attempt is recorded (`admin.user.refused`, marked cross-tenant). One-off: the act is
+        limited to the named tenant and gives no standing access to it. Identity ADR-0098.
+
+        The same two methods and rules as a tenant administrator's reset (`POST
+        /api/admin/v1/identity/staff/{id}/reset-credential`), judged in the named tenant: its password policy, its
+        sessions (all ended on a temporary password) and its recovery offer. A self-registering account type is refused.
+        The password is never echoed. Recorded in that tenant (`admin.credential.reset`), marked cross-tenant. Where the
+        deployment lists `reset-credential` for dual control, the act waits for a second super administrator.
+
+        **Permission:** `ADM-USERS:U`
+
+        **Upstream:** Core.Identity `POST /api/PlatformUser/ResetCredential/{tenantId}/{id}`
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AcceptLanguage'
+        - $ref: '#/components/parameters/XCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetCredentialRequest'
+            examples:
+              temporaryPassword:
+                summary: Issue a temporary password
+                value:
+                  method: temporaryPassword
+                  temporaryPassword: Temp-Passw0rd-2026
+              recoveryLink:
+                summary: Send a recovery link to the verified email
+                value:
+                  method: recoveryLink
+                  channel: email
+      responses:
+        '200':
+          description: Reset, the recovery link sent, or held for dual control.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      responseData:
+                        oneOf:
+                          - $ref: '#/components/schemas/OperationResult'
+                          - $ref: '#/components/schemas/DualControlHeldResult'
+        '400':
+          description: The method is not available for the account (`CredentialResetMethodNotAvailable`), the password
+            fails the tenant's policy, a channel is required, or delivery was not accepted (`OtpDeliveryUnavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          $ref: '#/components/responses/SessionRequired'
+        '403':
+          description: 'Forbidden: the session lacks `ADM-USERS:U`, the CSRF check failed, or the session is an
+            impersonation (a credential change is refused while acting as someone else).'
+        '404':
+          description: No such account in the named tenant, or any refusal - the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '409':
+          description: The account is deleted (`UserDeleted`), or a concurrent change won (`ConcurrencyConflict`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+      x-gateway-route: admin-identity-platform-users-reset-credential
+
   /api/admin/v1/identity/tenants/availability:
     put:
       tags:
@@ -20131,7 +20365,26 @@ paths:
       description: |
         **Permission:** any of `PAY-GATEWAYS:R`, `PAY-PLATFORM-GATEWAYS:R`
 
-        **Upstream:** Core.Payment `POST /api/v1/GatewayInstance/GetGatewayInstanceList`
+        **Upstream:** Core.Payment `POST /api/v1/GatewayInstance/GetGatewayInstanceList`, then Core.Identity
+        `GET /api/Tenant/List` once per page, under the caller's token (composed by the gateway, story 9542). The tenant
+        list answers every business tenant to the super administrator and the caller's own tenant to a tenant administrator.
+
+        Each row carries from Payment `isInherited`, `ownerTenantId`, `status` with `statusLabel`, `mode` with `modeLabel`,
+        `supportedMethods` (numbers) with `methods: [{ key, value }]` (number and label), `currencies`, `countries`,
+        `isVerified` (its latest verification passed) and `lastVerifiedAt`; labels follow `Accept-Language`. The gateway adds
+        `ownerTenant: { id, code, name }` from Identity, null when Identity does not list that tenant, and
+        `switchedOffTenants: [{ id, code, name }]` naming each tenant in `switchedOffByTenants` (the platform's view of
+        its own rows; AC3), `code` and `name` null for a tenant Identity does not list.
+        `ownerTenant` is always null on the platform's own instances (`ownerTenantId` 0): label them from `ownerTenantId`
+        (or `isInherited` on a tenant's view). Identity's failure does not fail the page: every `ownerTenant` is then null.
+
+        **Filters (9542):** `name`, `typeCode`, `paymentMethod`, `status` (`enabled`, `disabled`, `isolated`; several widen;
+        a draft is never listed), `level` (`own`, `inherited`, `tenant` - the platform only), `tenantId` (the platform only),
+        `currency` (ISO 4217), `verified` (`true`/`false`, on the latest verification), `verifiedFrom` and `verifiedTo` (ISO 8601 instants,
+        both included, on the latest verification's time; send the start and the end of the caller's day).
+
+        **Sorts (9542):** `name`, `typeCode`, `status`, `mode`, `level` (the owner tenant's id: the platform's rows first),
+        `lastVerifiedAt` (never verified first when ascending; leads the order and replaces any other sort sent with it).
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
         - $ref: '#/components/parameters/XCsrf'
@@ -20153,7 +20406,12 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
         '502':
-          $ref: '#/components/responses/UpstreamUnavailable'
+          description: Core.Payment could not be reached or answered a server error. Empty body. Identity's failure never
+            fails this page; the names are then null.
+        '503':
+          description: The gateway has no Core.Payment destination or upstream path configured for this route. Empty body.
+        '504':
+          description: Core.Payment did not answer within the route timeout. Empty body.
   /api/admin/v1/payment/gateway-instances/{id}:
     get:
       tags:
@@ -38300,6 +38558,43 @@ components:
           type: string
           description: The console host name, without scheme, port or path.
       additionalProperties: false
+    PlatformUserFindRequest:
+      type: object
+      required:
+        - tenantId
+        - identifierType
+        - value
+      properties:
+        tenantId:
+          type: integer
+          description: The business tenant to look in.
+        identifierType:
+          type: string
+          enum:
+            - email
+            - phone
+        value:
+          type: string
+          description: The exact email or phone.
+    PlatformUserResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          nullable: true
+        userTypeId:
+          type: integer
+        homeBranchId:
+          type: string
+          format: uuid
+          nullable: true
+        isActive:
+          type: boolean
+        isLocked:
+          type: boolean
     TenantRedirectUriRequest:
       type: object
       required:
