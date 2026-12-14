@@ -29,3 +29,12 @@ Mohamed asked to collect everything that needs his OK in this one file.
 6. **Ask dev (contract):** add the `isOn` and `isInheritable` body fields to the OpenAPI contract.
    Also: GET of a template the tenant cannot see answers 404 with no error code, while
    switch-inherited answers 404 `SmsTemplateNotFound`. Should GET carry the code too?
+7. **New bugs to file in ADO (2026-12-14), from your account?**
+   - Bug 8: a 500 on save shows the server's `responseMessage` in the toast (TC 14916).
+   - Bug 9: the catalogue list opened offline shows no error and no Retry (TC 25166).
+   - Bug 25067 still reproduces: no author on a version card (TC 25158, 25170). Comment on 25067?
+8. **Ask dev or product:** in Arabic the list's name search looks only at the Arabic name. Should
+   it match the English name too? (Seen with TC 25165; the test now searches by key.)
+
+Asked again on 2026-12-14 before Mohamed went to sleep; until answered, every item is treated as
+"no" (Mohamed: "only working on script only").
