@@ -106,13 +106,14 @@ test.describe('SMS Template Catalogue', () => {
     { tag: ['@regression', '@web', '@rtl'] },
     async ({ page, arrange }) => {
       const published = await arrange.publishedTemplate();
-      const name = englishName(published);
       const list = new SmsTemplatesListPage(page);
       await list.goto();
-      // Search while the page is English (the search box is found by its English placeholder);
-      // the grid keeps the filter when the language changes.
-      const row = await list.search(name);
-      await expect(row).toBeVisible();
+      // Search by key while the page is English (the search controls are found by English names).
+      // Not by name: the grid searches again when the language changes, and in Arabic a name search
+      // looks at the Arabic name, so an English name finds nothing (seen on dev 2026-12-14).
+      await list.searchByKey(published.key!);
+      const row = page.getByRole('row').filter({ hasText: published.key! });
+      await expect(row).toBeVisible({ timeout: 20000 });
 
       await inArabic(page, async () => {
         await expect(page.locator('main')).toHaveCSS('direction', 'rtl');
