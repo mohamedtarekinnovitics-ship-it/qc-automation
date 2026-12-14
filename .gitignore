@@ -21,3 +21,4 @@ allure-report/
 
 # Personal, non-secret overrides (te-st-03 #03-09)
 config/qc.local.json
+.claude/settings.local.json
