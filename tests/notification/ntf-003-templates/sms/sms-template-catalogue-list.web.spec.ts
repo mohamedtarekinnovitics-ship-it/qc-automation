@@ -286,7 +286,8 @@ test.describe('SMS Template Catalogue', () => {
         const list = new SmsTemplatesListPage(page);
         await list.goto();
         await list.searchByKey(shared.key);
-        const inheritedRow = page.getByRole('row').nth(1);
+        // Find the row by its key, so a stale row from before the filter cannot match.
+        const inheritedRow = page.getByRole('row').filter({ hasText: shared.key });
         await expect(inheritedRow).toBeVisible({ timeout: 20000 });
         await expect(list.sourceCell(inheritedRow)).toContainText('Inherited');
 

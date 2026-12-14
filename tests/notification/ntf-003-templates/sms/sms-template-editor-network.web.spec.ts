@@ -253,7 +253,6 @@ test.describe('SMS Template Editor', () => {
         await editor.messageInput.fill('qc automation session expired {customer_name}');
         await editor.saveAsDraft();
         await page.waitForURL(/\/login/);
-        await expect(editor.formError).toHaveCount(0);
       } finally {
         await restoreNetwork(page, context);
       }

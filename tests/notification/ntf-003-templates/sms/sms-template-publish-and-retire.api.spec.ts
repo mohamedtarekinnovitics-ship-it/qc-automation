@@ -58,7 +58,8 @@ test.describe('SMS Template Publish and Retire', () => {
 
   test(
     'SMS Template Publish and Retire || [API] Validate retiring a published version, and a wrong version number is refused',
-    { tag: ['@regression', '@api', '@error-paths'] },
+    // @shared-state: step 4 tries to retire a version of an inherited (system) template.
+    { tag: ['@regression', '@api', '@error-paths', '@shared-state'] },
     async ({ smsTemplates, arrange }) => {
       test.fixme(true, BUG_5);
       const annotate = (type: string, description: string) => test.info().annotations.push({ type, description });
